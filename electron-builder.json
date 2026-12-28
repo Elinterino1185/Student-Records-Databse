@@ -3,17 +3,14 @@
   "appId": "ph.edu.deped.tnhs.studentrecords",
   "productName": "TNHS Student Records",
   "copyright": "Tinawagan National High School",
+  "asar": true,
   "directories": {
     "output": "release"
   },
   "files": [
     "dist/**/*",
-    "electron/**/*",
-    "firebase-applet-config.json"
+    "electron/**/*"
   ],
-  "extraMetadata": {
-    "main": "electron/main.cjs"
-  },
   "win": {
     "icon": "electron/icon.ico",
     "target": [
