@@ -1,0 +1,128 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-sans: "Public Sans", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+  --color-school-950: #082d22;
+  --color-school-900: #0f4c3a;
+  --color-school-800: #145f49;
+  --color-school-700: #1a7359;
+  --color-school-200: #c3dcd2;
+  --color-school-100: #e5f1ec;
+  --color-school-50: #f2f8f5;
+  --color-gold-700: #7f5f26;
+  --color-gold-600: #9a7432;
+  --color-gold-500: #b48a3e;
+  --color-gold-300: #d9be82;
+  --color-gold-100: #f7f1e3;
+  --color-gold-50: #fbf8f1;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    color: #0f172a;
+    background-color: #f4f6f5;
+  }
+
+  h1, h2, h3, .font-display {
+    font-family: var(--font-display);
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Smooth slide-in animation for record dossier drawer */
+@keyframes drawerSlideIn {
+  from {
+    transform: translateX(100%);
+    opacity: 0.7;
+  }
+  to {
+    transform: translateX(0);
+    opacity: 1;
+  }
+}
+
+.drawer-enter {
+  animation: drawerSlideIn 200ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Smooth hairline scrollbars for dense tables */
+.archive-scroll::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+.archive-scroll::-webkit-scrollbar-track {
+  background: #edf1ef;
+}
+.archive-scroll::-webkit-scrollbar-thumb {
+  background: #c5d0cc;
+  border-radius: 4px;
+}
+.archive-scroll::-webkit-scrollbar-thumb:hover {
+  background: #94a7a0;
+}
+
+/* Official DepEd / School Registrar Print Styling */
+@media print {
+  @page {
+    size: auto;
+    margin: 12mm 14mm;
+  }
+
+  html, body {
+    background: #ffffff !important;
+    color: #000000 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .print-only {
+    display: block !important;
+  }
+
+  .print-sheet {
+    box-shadow: none !important;
+    border: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    max-width: 100% !important;
+    width: 100% !important;
+  }
+
+  table.print-table {
+    width: 100% !important;
+    border-collapse: collapse !important;
+    font-size: 9.5px !important;
+  }
+
+  table.print-table th,
+  table.print-table td {
+    border: 0.75pt solid #1e293b !important;
+    padding: 4px 6px !important;
+    color: #000000 !important;
+  }
+
+  table.print-table th {
+    background-color: #f1f5f9 !important;
+    font-weight: 600 !important;
+  }
+
+  tr {
+    page-break-inside: avoid;
+  }
+}
+
+.print-only {
+  display: none;
+}

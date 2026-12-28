@@ -1,0 +1,314 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net: default-deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Global Hardened Primitives
+    // -------------------------------------------------------------------------
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        request.auth.token.email == 'lino.interino3rd@gmail.com' ||
+        request.auth.token.email == '302029@deped.gov.ph' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isStaff() {
+      return isVerified() && exists(/databases/$(database)/documents/staff/$(request.auth.uid));
+    }
+
+    function isAuthorizedRegistrar() {
+      return isAdmin() || isStaff();
+    }
+
+    // -------------------------------------------------------------------------
+    // Entity Validation Blueprints (verbatim from firebase-blueprint.json)
+    // -------------------------------------------------------------------------
+    function isValidStudentRecord(data) {
+      return data.lrn is string && data.lrn.size() >= 1 && data.lrn.size() <= 32 && data.lrn.matches('^[a-zA-Z0-9\\-]+$') &&
+        data.lastName is string && data.lastName.size() >= 1 && data.lastName.size() <= 100 &&
+        data.firstName is string && data.firstName.size() >= 1 && data.firstName.size() <= 100 &&
+        data.middleName is string && data.middleName.size() <= 100 &&
+        data.nameExtension is string && data.nameExtension.size() <= 30 &&
+        data.dateOfBirth is string && data.dateOfBirth.size() <= 20 && data.dateOfBirth.matches('^(|[0-9]{4}-[0-9]{2}-[0-9]{2})$') &&
+        data.sex in ['Male', 'Female'] &&
+        data.lastSchoolYear is string && data.lastSchoolYear.size() >= 1 && data.lastSchoolYear.size() <= 20 &&
+        data.gradeLevel is string && data.gradeLevel.size() >= 1 && data.gradeLevel.size() <= 30 &&
+        data.sectionAttended is string && data.sectionAttended.size() >= 1 && data.sectionAttended.size() <= 80 &&
+        data.remarks is string && data.remarks.size() <= 300 &&
+        data.status in ['Enrolled', 'Completed', 'Graduated', 'Transferred Out', 'Dropped'] &&
+        data.searchKey is string && data.searchKey.size() >= 1 && data.searchKey.size() <= 380 &&
+        data.ownerId is string && isValidId(data.ownerId) &&
+        data.updatedBy is string && isValidId(data.updatedBy) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function hasExactStudentKeys(data) {
+      return data.keys().hasAll([
+        'lrn', 'lastName', 'firstName', 'middleName', 'nameExtension',
+        'dateOfBirth', 'sex', 'lastSchoolYear', 'gradeLevel', 'sectionAttended',
+        'remarks', 'status', 'searchKey', 'ownerId', 'updatedBy', 'createdAt', 'updatedAt'
+      ]) && data.keys().hasOnly([
+        'lrn', 'lastName', 'firstName', 'middleName', 'nameExtension',
+        'dateOfBirth', 'sex', 'lastSchoolYear', 'gradeLevel', 'sectionAttended',
+        'remarks', 'status', 'searchKey', 'ownerId', 'updatedBy', 'createdAt', 'updatedAt'
+      ]);
+    }
+
+    function isValidSchoolConfig(data) {
+      return data.schoolName is string && data.schoolName.size() >= 1 && data.schoolName.size() <= 160 &&
+        data.schoolId is string && data.schoolId.size() <= 40 &&
+        data.region is string && data.region.size() <= 100 &&
+        data.division is string && data.division.size() <= 120 &&
+        data.district is string && data.district.size() <= 120 &&
+        data.address is string && data.address.size() <= 240 &&
+        data.principalName is string && data.principalName.size() <= 120 &&
+        data.principalTitle is string && data.principalTitle.size() <= 100 &&
+        data.registrarName is string && data.registrarName.size() <= 120 &&
+        data.registrarTitle is string && data.registrarTitle.size() <= 100 &&
+        data.updatedBy is string && isValidId(data.updatedBy) &&
+        data.updatedAt is timestamp;
+    }
+
+    function hasExactSchoolConfigKeys(data) {
+      return data.keys().hasAll([
+        'schoolName', 'schoolId', 'region', 'division', 'district',
+        'address', 'principalName', 'principalTitle', 'registrarName',
+        'registrarTitle', 'updatedBy', 'updatedAt'
+      ]) && data.keys().hasOnly([
+        'schoolName', 'schoolId', 'region', 'division', 'district',
+        'address', 'principalName', 'principalTitle', 'registrarName',
+        'registrarTitle', 'updatedBy', 'updatedAt'
+      ]);
+    }
+
+    function isValidImportLog(data) {
+      return data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 200 &&
+        data.totalRows is number && data.totalRows >= 0 &&
+        data.importedCount is number && data.importedCount >= 0 &&
+        data.updatedCount is number && data.updatedCount >= 0 &&
+        data.skippedCount is number && data.skippedCount >= 0 &&
+        data.errorCount is number && data.errorCount >= 0 &&
+        data.duplicateMode in ['skip', 'overwrite'] &&
+        data.ownerId is string && isValidId(data.ownerId) &&
+        data.importedByName is string && data.importedByName.size() >= 1 && data.importedByName.size() <= 120 &&
+        data.createdAt is timestamp;
+    }
+
+    function hasExactImportLogKeys(data) {
+      return data.keys().hasAll([
+        'fileName', 'totalRows', 'importedCount', 'updatedCount',
+        'skippedCount', 'errorCount', 'duplicateMode', 'ownerId',
+        'importedByName', 'createdAt'
+      ]) && data.keys().hasOnly([
+        'fileName', 'totalRows', 'importedCount', 'updatedCount',
+        'skippedCount', 'errorCount', 'duplicateMode', 'ownerId',
+        'importedByName', 'createdAt'
+      ]);
+    }
+
+    function isValidStaffMember(data) {
+      return data.uid is string && isValidId(data.uid) &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        data.role in ['registrar', 'records_clerk'] &&
+        data.addedBy is string && isValidId(data.addedBy) &&
+        data.createdAt is timestamp;
+    }
+
+    function hasExactStaffKeys(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'role', 'addedBy', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'displayName', 'email', 'role', 'addedBy', 'createdAt']);
+    }
+
+    function isValidAccessRequest(data) {
+      return data.uid is string && isValidId(data.uid) &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        data.status in ['pending', 'approved', 'declined'] &&
+        data.requestedAt is timestamp;
+    }
+
+    function hasExactAccessRequestKeys(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'status', 'requestedAt']) &&
+        data.keys().hasOnly(['uid', 'displayName', 'email', 'status', 'requestedAt']);
+    }
+
+    // -------------------------------------------------------------------------
+    // Collection Rules
+    // -------------------------------------------------------------------------
+
+    // Permanent Scholastic Records
+    match /students/{studentId} {
+      allow get: if isVerified() && isValidId(studentId) && isAuthorizedRegistrar();
+      allow list: if isVerified() && isAuthorizedRegistrar();
+
+      allow create: if isVerified() &&
+        isValidId(studentId) &&
+        hasExactStudentKeys(incoming()) &&
+        isValidStudentRecord(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        isAuthorizedRegistrar();
+
+      allow update: if isVerified() &&
+        isValidId(studentId) &&
+        isValidStudentRecord(incoming()) &&
+        hasExactStudentKeys(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().updatedAt == request.time &&
+        (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'lrn', 'lastName', 'firstName', 'middleName', 'nameExtension',
+            'dateOfBirth', 'sex', 'lastSchoolYear', 'gradeLevel', 'sectionAttended',
+            'remarks', 'status', 'searchKey', 'updatedBy', 'updatedAt'
+          ])) ||
+          (isStaff() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'lrn', 'lastName', 'firstName', 'middleName', 'nameExtension',
+            'dateOfBirth', 'sex', 'lastSchoolYear', 'gradeLevel', 'sectionAttended',
+            'remarks', 'status', 'searchKey', 'updatedBy', 'updatedAt'
+          ]))
+        );
+
+      allow delete: if isVerified() && isValidId(studentId) && isAuthorizedRegistrar();
+    }
+
+    // School Letterhead & Signatory Config
+    match /schoolConfig/{configId} {
+      allow get: if isVerified() && isValidId(configId) && isAuthorizedRegistrar();
+      allow list: if false;
+
+      allow create: if isVerified() &&
+        isValidId(configId) &&
+        hasExactSchoolConfigKeys(incoming()) &&
+        isValidSchoolConfig(incoming()) &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().updatedAt == request.time &&
+        isAdmin();
+
+      allow update: if isVerified() &&
+        isValidId(configId) &&
+        isValidSchoolConfig(incoming()) &&
+        hasExactSchoolConfigKeys(incoming()) &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().updatedAt == request.time &&
+        isAdmin() &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'schoolName', 'schoolId', 'region', 'division', 'district',
+          'address', 'principalName', 'principalTitle', 'registrarName',
+          'registrarTitle', 'updatedBy', 'updatedAt'
+        ]);
+
+      allow delete: if false;
+    }
+
+    // Batch Import Audit Logs
+    match /importLogs/{logId} {
+      allow get: if isVerified() && isValidId(logId) && isAuthorizedRegistrar();
+      allow list: if isVerified() && isAuthorizedRegistrar();
+
+      allow create: if isVerified() &&
+        isValidId(logId) &&
+        hasExactImportLogKeys(incoming()) &&
+        isValidImportLog(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        isAuthorizedRegistrar();
+
+      allow update: if false;
+      allow delete: if isVerified() && isValidId(logId) && isAdmin();
+    }
+
+    // Authorized Registrar Staff
+    match /staff/{staffUid} {
+      allow get: if isVerified() && isValidId(staffUid) && (request.auth.uid == staffUid || isAdmin());
+      allow list: if isVerified() && isAdmin();
+
+      allow create: if isVerified() &&
+        isValidId(staffUid) &&
+        hasExactStaffKeys(incoming()) &&
+        isValidStaffMember(incoming()) &&
+        incoming().uid == staffUid &&
+        incoming().addedBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        isAdmin();
+
+      allow update: if isVerified() &&
+        isValidId(staffUid) &&
+        isValidStaffMember(incoming()) &&
+        hasExactStaffKeys(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().addedBy == existing().addedBy &&
+        incoming().createdAt == existing().createdAt &&
+        isAdmin() &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'role']);
+
+      allow delete: if isVerified() && isValidId(staffUid) && isAdmin();
+    }
+
+    // Access Requests from non-admin authenticated users
+    match /accessRequests/{requestUid} {
+      allow get: if isVerified() && isValidId(requestUid) && (request.auth.uid == requestUid || isAdmin());
+      allow list: if isVerified() && isAdmin();
+
+      allow create: if isVerified() &&
+        isValidId(requestUid) &&
+        request.auth.uid == requestUid &&
+        hasExactAccessRequestKeys(incoming()) &&
+        isValidAccessRequest(incoming()) &&
+        incoming().uid == request.auth.uid &&
+        incoming().status == 'pending' &&
+        incoming().requestedAt == request.time;
+
+      allow update: if isVerified() &&
+        isValidId(requestUid) &&
+        isValidAccessRequest(incoming()) &&
+        hasExactAccessRequestKeys(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().email == existing().email &&
+        incoming().requestedAt == existing().requestedAt &&
+        isAdmin() &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'displayName']);
+
+      allow delete: if isVerified() && isValidId(requestUid) && (request.auth.uid == requestUid || isAdmin());
+    }
+
+    // Admin marker docs (read-only by owner/admin; managed strictly via Console)
+    match /admins/{adminUid} {
+      allow get: if isVerified() && isValidId(adminUid) && (request.auth.uid == adminUid || isAdmin());
+      allow list: if false;
+      allow write: if false;
+    }
+  }
+}

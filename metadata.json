@@ -1,0 +1,6 @@
+{
+  "name": "TNHS Student Records Database",
+  "description": "Permanent scholastic records archive for Tinawagan National High School with batch CSV/Excel import, instant search, record editing, and printable DepEd-aligned reports.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
