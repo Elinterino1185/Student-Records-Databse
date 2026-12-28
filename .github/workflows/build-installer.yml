@@ -58,22 +58,40 @@ jobs:
       - name: Package web build for in-app updates
         shell: pwsh
         run: |
+          if (-not (Test-Path "dist/version.json")) {
+            throw "dist/version.json was not generated during build."
+          }
           Compress-Archive -Path dist\* -DestinationPath tnhs-web-build.zip -Force
 
-      - name: Publish in-app update bundle (latest-web)
-        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master'
-        uses: softprops/action-gh-release@v2
+      - name: Upload Web Update Bundle Artifact
+        uses: actions/upload-artifact@v4
         with:
-          tag_name: latest-web
-          target_commitish: ${{ github.sha }}
-          name: Latest Web Build (${{ env.APP_VERSION }})
-          body: |
-            In-app update bundle for Tinawagan NHS Student Records (${{ env.APP_VERSION }}, commit ${{ github.sha }}).
-            The desktop app's Settings -> App Updates -> Check for Updates downloads the latest build from here without reinstalling the .exe.
-          files: |
-            dist/version.json
+          name: TNHS-Web-Update-Bundle
+          path: |
             tnhs-web-build.zip
-          make_latest: false
+            dist/version.json
+          compression-level: 0
+          if-no-files-found: error
+
+      - name: Publish in-app update bundle (latest-web)
+        if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          if gh release view latest-web >/dev/null 2>&1; then
+            gh release upload latest-web dist/version.json tnhs-web-build.zip --clobber
+            gh release edit latest-web \
+              --title "Latest Web Build (${APP_VERSION})" \
+              --notes "In-app update bundle for Tinawagan NHS Student Records (${APP_VERSION}, commit ${GITHUB_SHA}). The desktop app downloads this automatically via Settings -> App Updates -> Check for Updates." \
+              --latest=false
+          else
+            gh release create latest-web dist/version.json tnhs-web-build.zip \
+              --target "${GITHUB_SHA}" \
+              --title "Latest Web Build (${APP_VERSION})" \
+              --notes "In-app update bundle for Tinawagan NHS Student Records (${APP_VERSION}, commit ${GITHUB_SHA}). The desktop app downloads this automatically via Settings -> App Updates -> Check for Updates." \
+              --latest=false
+          fi
 
       - name: Prepare isolated Electron packaging directory
         shell: bash

@@ -37,6 +37,7 @@ import {
   CurrentBuildInfo,
   formatBuildDate,
   getCurrentBuildInfo,
+  installUpdateFromLocalZip,
   normalizeRepoSlug,
   saveUpdateRepo,
   UpdateCheckOutcome,
@@ -237,6 +238,25 @@ export function SettingsView({
       setBuildInfo(refreshed);
     } catch (err) {
       setUpdateError(err instanceof Error ? err.message : 'Failed to install update.');
+    } finally {
+      setInstallingUpdate(false);
+    }
+  };
+
+  const handleInstallFromZip = async () => {
+    setInstallingUpdate(true);
+    setUpdateError(null);
+    setUpdateDoneMessage(null);
+    try {
+      const res = await installUpdateFromLocalZip();
+      if (res.canceled) return;
+      setUpdateDoneMessage(
+        `Installed build ${res.version || 'latest'}${res.commit ? ` (${res.commit})` : ''} from .zip. Reloading application...`
+      );
+      const refreshed = await getCurrentBuildInfo();
+      setBuildInfo(refreshed);
+    } catch (err) {
+      setUpdateError(err instanceof Error ? err.message : 'Failed to install update from .zip.');
     } finally {
       setInstallingUpdate(false);
     }
@@ -926,15 +946,29 @@ export function SettingsView({
                 </div>
               </div>
 
-              <button
-                type="button"
-                onClick={handleCheckUpdates}
-                disabled={checkingUpdate || installingUpdate}
-                className="inline-flex items-center justify-center gap-2 px-4 py-2 text-sm font-semibold text-white bg-school-900 rounded-md hover:bg-school-800 disabled:opacity-60 transition-colors cursor-pointer whitespace-nowrap shrink-0"
-              >
-                <RefreshCw className={`w-4 h-4 ${checkingUpdate ? 'animate-spin' : ''}`} />
-                {checkingUpdate ? 'Checking...' : 'Check for Updates'}
-              </button>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                {buildInfo?.isDesktop && (
+                  <button
+                    type="button"
+                    onClick={handleInstallFromZip}
+                    disabled={checkingUpdate || installingUpdate}
+                    className="inline-flex items-center justify-center gap-2 px-3.5 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 disabled:opacity-60 transition-colors cursor-pointer whitespace-nowrap"
+                    title="Install a downloaded tnhs-web-build.zip without reinstalling the .exe"
+                  >
+                    <Download className="w-4 h-4" />
+                    Install from .zip
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={handleCheckUpdates}
+                  disabled={checkingUpdate || installingUpdate}
+                  className="inline-flex items-center justify-center gap-2 px-4 py-2 text-sm font-semibold text-white bg-school-900 rounded-md hover:bg-school-800 disabled:opacity-60 transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <RefreshCw className={`w-4 h-4 ${checkingUpdate ? 'animate-spin' : ''}`} />
+                  {checkingUpdate ? 'Checking...' : 'Check for Updates'}
+                </button>
+              </div>
             </div>
 
             {/* Current Running Build Metadata */}
@@ -974,11 +1008,19 @@ export function SettingsView({
             {updateError && (
               <div className="p-4 rounded-lg border border-red-200 bg-red-50 flex items-start gap-2.5 text-sm text-red-800">
                 <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                <div className="space-y-1 text-xs leading-relaxed">
+                <div className="space-y-1.5 text-xs leading-relaxed">
                   <p className="font-semibold text-sm">{updateError}</p>
                   {repoInput && normalizeRepoSlug(repoInput) && (
-                    <p>
-                      Verify releases at{' '}
+                    <p className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                      <a
+                        href={`https://github.com/${normalizeRepoSlug(repoInput)}/releases`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 underline font-semibold"
+                      >
+                        GitHub Releases
+                        <ExternalLink className="w-3 h-3" />
+                      </a>
                       <a
                         href={`https://github.com/${normalizeRepoSlug(repoInput)}/actions`}
                         target="_blank"
@@ -988,7 +1030,6 @@ export function SettingsView({
                         GitHub Actions
                         <ExternalLink className="w-3 h-3" />
                       </a>
-                      .
                     </p>
                   )}
                 </div>

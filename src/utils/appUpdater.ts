@@ -87,17 +87,30 @@ export async function getCurrentBuildInfo(): Promise<CurrentBuildInfo> {
   };
 }
 
+export function cleanUpdateErrorMessage(err: unknown, fallback = 'Unable to check for updates.'): string {
+  const raw = err instanceof Error ? err.message : String(err ?? '');
+  const cleaned = raw
+    .replace(/^Error invoking remote method '[^']+':\s*/i, '')
+    .replace(/^Error:\s*/i, '')
+    .trim();
+  return cleaned || fallback;
+}
+
 export async function checkForLatestBuild(repoInput?: string): Promise<UpdateCheckOutcome> {
   if (typeof window !== 'undefined' && window.tnhsDesktop?.isDesktop) {
     const repoToCheck = normalizeRepoSlug(repoInput || getSavedUpdateRepo(__GITHUB_REPO__));
-    const res = await window.tnhsDesktop.checkForUpdate(repoToCheck);
-    if (res.repo) {
-      saveUpdateRepo(res.repo);
+    try {
+      const res = await window.tnhsDesktop.checkForUpdate(repoToCheck);
+      if (res.repo) {
+        saveUpdateRepo(res.repo);
+      }
+      return {
+        ...res,
+        mode: 'desktop',
+      };
+    } catch (err) {
+      throw new Error(cleanUpdateErrorMessage(err, 'Unable to check for updates.'));
     }
-    return {
-      ...res,
-      mode: 'desktop',
-    };
   }
 
   // Web / PWA update check: ask service worker to check + probe /version.json
@@ -159,9 +172,13 @@ export async function checkForLatestBuild(repoInput?: string): Promise<UpdateChe
 
 export async function applyLatestBuild(outcome: UpdateCheckOutcome): Promise<void> {
   if (outcome.mode === 'desktop' && window.tnhsDesktop?.isDesktop) {
-    await window.tnhsDesktop.installUpdate(outcome.downloadUrl);
-    await window.tnhsDesktop.reloadApp();
-    return;
+    try {
+      await window.tnhsDesktop.installUpdate(outcome.downloadUrl);
+      await window.tnhsDesktop.reloadApp();
+      return;
+    } catch (err) {
+      throw new Error(cleanUpdateErrorMessage(err, 'Failed to install update.'));
+    }
   }
 
   if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
@@ -178,6 +195,31 @@ export async function applyLatestBuild(outcome: UpdateCheckOutcome): Promise<voi
     }
   }
   window.location.reload();
+}
+
+export async function installUpdateFromLocalZip(): Promise<{
+  canceled: boolean;
+  version: string;
+  commit: string;
+}> {
+  if (typeof window === 'undefined' || !window.tnhsDesktop?.isDesktop) {
+    throw new Error('Installing a local .zip bundle is only needed in the Windows desktop app.');
+  }
+  if (!window.tnhsDesktop.installUpdateFromZip) {
+    throw new Error(
+      'This installed .exe version predates local .zip updates. Install the newest .exe once to enable this feature.'
+    );
+  }
+  try {
+    const res = await window.tnhsDesktop.installUpdateFromZip();
+    if (res.canceled) {
+      return { canceled: true, version: '', commit: '' };
+    }
+    await window.tnhsDesktop.reloadApp();
+    return { canceled: false, version: res.version, commit: res.commit };
+  } catch (err) {
+    throw new Error(cleanUpdateErrorMessage(err, 'Failed to install update from .zip.'));
+  }
 }
 
 export function formatBuildDate(iso: string): string {

@@ -40,6 +40,7 @@ interface Window {
     getBuildInfo: () => Promise<DesktopBuildInfo>;
     checkForUpdate: (repo?: string) => Promise<DesktopUpdateCheckResult>;
     installUpdate: (downloadUrl: string) => Promise<DesktopInstallResult>;
+    installUpdateFromZip?: () => Promise<DesktopInstallResult & { canceled?: boolean }>;
     reloadApp: () => Promise<void>;
   };
 }
