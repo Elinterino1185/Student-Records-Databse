@@ -125,14 +125,29 @@ export function splitCombinedName(fullName: string): {
 function groupIntoLines(items: PositionedItem[]): TextLine[] {
   const sorted = [...items].sort((a, b) => b.y - a.y || a.x - b.x);
   const lines: TextLine[] = [];
+  const buckets = new Map<number, TextLine[]>();
   const Y_TOLERANCE = 3.5;
 
   for (const item of sorted) {
     if (!item.str.trim()) continue;
-    let targetLine = lines.find((line) => Math.abs(line.y - item.y) <= Y_TOLERANCE);
+    const bucketKey = Math.round(item.y / Y_TOLERANCE);
+    let targetLine: TextLine | undefined;
+    for (let offset = -1; offset <= 1 && !targetLine; offset++) {
+      const bucket = buckets.get(bucketKey + offset);
+      if (!bucket) continue;
+      for (const candidate of bucket) {
+        if (Math.abs(candidate.y - item.y) <= Y_TOLERANCE) {
+          targetLine = candidate;
+          break;
+        }
+      }
+    }
     if (!targetLine) {
       targetLine = { y: item.y, items: [], text: '' };
       lines.push(targetLine);
+      const list = buckets.get(bucketKey);
+      if (list) list.push(targetLine);
+      else buckets.set(bucketKey, [targetLine]);
     }
     targetLine.items.push(item);
   }
@@ -435,114 +450,142 @@ function extractFallbackRowsFromLines(
   return rows;
 }
 
+const MAX_PDF_PAGES = 100;
+
 export async function parsePdfStudentRecords(file: File): Promise<PdfParseResult> {
   const buffer = await file.arrayBuffer();
-  const loadingTask = pdfjsLib.getDocument({ data: buffer });
-  const pdf = await loadingTask.promise;
+  const loadingTask = pdfjsLib.getDocument({
+    data: new Uint8Array(buffer),
+    disableFontFace: true,
+    useSystemFonts: false,
+  });
 
-  const extractedRows: Record<string, string>[] = [];
-  let rawTextLength = 0;
-  let globalSchoolYear = '';
-  let globalGradeLevel = '';
-  let globalSection = '';
-  let activeColumns: HeaderColumn[] | null = null;
-  let currentSexContext: 'Male' | 'Female' | null = null;
+  let pdf: pdfjsLib.PDFDocumentProxy | null = null;
+  try {
+    pdf = await loadingTask.promise;
 
-  const allPageLines: { lines: TextLine[]; meta: { schoolYear: string; gradeLevel: string; section: string } }[] = [];
+    const extractedRows: Record<string, string>[] = [];
+    let rawTextLength = 0;
+    let globalSchoolYear = '';
+    let globalGradeLevel = '';
+    let globalSection = '';
+    let activeColumns: HeaderColumn[] | null = null;
+    let currentSexContext: 'Male' | 'Female' | null = null;
 
-  for (let p = 1; p <= pdf.numPages; p++) {
-    const page = await pdf.getPage(p);
-    const content = await page.getTextContent();
+    const allPageLines: { lines: TextLine[]; meta: { schoolYear: string; gradeLevel: string; section: string } }[] = [];
+    const pageLimit = Math.min(pdf.numPages, MAX_PDF_PAGES);
 
-    const items: PositionedItem[] = [];
-    for (const item of content.items) {
-      if (!('str' in item)) continue;
-      const str = item.str;
-      rawTextLength += str.trim().length;
-      if (!str.trim()) continue;
-      items.push({
-        str,
-        x: item.transform[4],
-        y: item.transform[5],
-        width: item.width || str.length * 4,
-      });
-    }
-
-    const lines = groupIntoLines(items);
-    const pageMeta = extractPageMetadata(lines);
-    if (!globalSchoolYear && pageMeta.schoolYear) globalSchoolYear = pageMeta.schoolYear;
-    if (!globalGradeLevel && pageMeta.gradeLevel) globalGradeLevel = pageMeta.gradeLevel;
-    if (!globalSection && pageMeta.section) globalSection = pageMeta.section;
-
-    const effectiveMeta = {
-      schoolYear: pageMeta.schoolYear || globalSchoolYear,
-      gradeLevel: pageMeta.gradeLevel || globalGradeLevel,
-      section: pageMeta.section || globalSection,
-    };
-
-    allPageLines.push({ lines, meta: effectiveMeta });
-
-    for (const line of lines) {
-      if (isFooterOrNoiseLine(line.text)) continue;
-
-      const sexSubheader = detectSexSubheader(line.text);
-      if (sexSubheader) {
-        currentSexContext = sexSubheader;
-        continue;
+    for (let p = 1; p <= pageLimit; p++) {
+      const page = await pdf.getPage(p);
+      let items: PositionedItem[] = [];
+      try {
+        const content = await page.getTextContent();
+        items = [];
+        for (const item of content.items) {
+          if (!('str' in item)) continue;
+          const str = item.str;
+          rawTextLength += str.trim().length;
+          if (!str.trim()) continue;
+          items.push({
+            str,
+            x: item.transform[4],
+            y: item.transform[5],
+            width: item.width || str.length * 4,
+          });
+        }
+      } finally {
+        page.cleanup();
       }
 
-      if (isHeaderLine(line)) {
-        activeColumns = buildColumnsFromHeader(line);
-        continue;
-      }
+      const lines = groupIntoLines(items);
+      const pageMeta = extractPageMetadata(lines);
+      if (!globalSchoolYear && pageMeta.schoolYear) globalSchoolYear = pageMeta.schoolYear;
+      if (!globalGradeLevel && pageMeta.gradeLevel) globalGradeLevel = pageMeta.gradeLevel;
+      if (!globalSection && pageMeta.section) globalSection = pageMeta.section;
 
-      if (activeColumns && activeColumns.length >= 2) {
-        const mapped = assignRowToColumns(line, activeColumns);
-        // Validate row actually looks like a learner row (has LRN or non-empty text across >= 2 columns)
-        const nonEmptyCols = Object.values(mapped).filter((v) => v.trim() !== '');
-        const hasLrnLike = Object.values(mapped).some((v) => /\d{8,14}/.test(v));
-        if (hasLrnLike || nonEmptyCols.length >= 3) {
-          extractedRows.push(
-            normalizeExtractedRow(mapped, currentSexContext, effectiveMeta)
-          );
+      const effectiveMeta = {
+        schoolYear: pageMeta.schoolYear || globalSchoolYear,
+        gradeLevel: pageMeta.gradeLevel || globalGradeLevel,
+        section: pageMeta.section || globalSection,
+      };
+
+      allPageLines.push({ lines, meta: effectiveMeta });
+
+      for (const line of lines) {
+        if (isFooterOrNoiseLine(line.text)) continue;
+
+        const sexSubheader = detectSexSubheader(line.text);
+        if (sexSubheader) {
+          currentSexContext = sexSubheader;
+          continue;
+        }
+
+        if (isHeaderLine(line)) {
+          activeColumns = buildColumnsFromHeader(line);
+          continue;
+        }
+
+        if (activeColumns && activeColumns.length >= 2) {
+          const mapped = assignRowToColumns(line, activeColumns);
+          // Validate row actually looks like a learner row (has LRN or non-empty text across >= 2 columns)
+          const nonEmptyCols = Object.values(mapped).filter((v) => v.trim() !== '');
+          const hasLrnLike = Object.values(mapped).some((v) => /\d{8,14}/.test(v));
+          if (hasLrnLike || nonEmptyCols.length >= 3) {
+            extractedRows.push(
+              normalizeExtractedRow(mapped, currentSexContext, effectiveMeta)
+            );
+          }
         }
       }
     }
-  }
 
-  // Fallback 2: pattern extraction per line if table headers weren't detected
-  if (extractedRows.length === 0) {
-    for (const pageEntry of allPageLines) {
-      const fallback = extractFallbackRowsFromLines(pageEntry.lines, pageEntry.meta);
-      extractedRows.push(...fallback);
+    // Fallback 2: pattern extraction per line if table headers weren't detected
+    if (extractedRows.length === 0) {
+      for (const pageEntry of allPageLines) {
+        const fallback = extractFallbackRowsFromLines(pageEntry.lines, pageEntry.meta);
+        for (const row of fallback) {
+          extractedRows.push(row);
+        }
+      }
     }
-  }
 
-  // Fallback 3: individual learner form / SF10 / Form 137 label-value layout
-  if (extractedRows.length === 0 && allPageLines.length > 0) {
-    const profileRow = extractProfileFromLines(
-      allPageLines.flatMap((p) => p.lines),
-      {
+    // Fallback 3: individual learner form / SF10 / Form 137 label-value layout
+    if (extractedRows.length === 0 && allPageLines.length > 0) {
+      const profileRow = extractProfileFromLines(
+        allPageLines.flatMap((p) => p.lines),
+        {
+          schoolYear: globalSchoolYear,
+          gradeLevel: globalGradeLevel,
+          section: globalSection,
+        }
+      );
+      if (profileRow) {
+        extractedRows.push(profileRow);
+      }
+    }
+
+    return {
+      rows: extractedRows,
+      metadata: {
         schoolYear: globalSchoolYear,
         gradeLevel: globalGradeLevel,
         section: globalSection,
-      }
-    );
-    if (profileRow) {
-      extractedRows.push(profileRow);
+        pageCount: pdf.numPages,
+      },
+      rawTextLength,
+    };
+  } finally {
+    try {
+      await pdf?.cleanup();
+    } catch {
+      // ignore cleanup errors
+    }
+    try {
+      await loadingTask.destroy();
+    } catch {
+      // ignore cleanup errors
     }
   }
-
-  return {
-    rows: extractedRows,
-    metadata: {
-      schoolYear: globalSchoolYear,
-      gradeLevel: globalGradeLevel,
-      section: globalSection,
-      pageCount: pdf.numPages,
-    },
-    rawTextLength,
-  };
 }
 
 function extractProfileFromLines(
@@ -615,7 +658,10 @@ function extractProfileFromLines(
   const gradeMatches = Array.from(
     joined.matchAll(/\b(?:Grade|Gr\.?)\s*(7|8|9|10|11|12)\b/gi)
   ).map((m) => Number(m[1]));
-  const highestGrade = gradeMatches.length > 0 ? Math.max(...gradeMatches) : 0;
+  let highestGrade = 0;
+  for (const g of gradeMatches) {
+    if (g > highestGrade) highestGrade = g;
+  }
   const gradeLevel = highestGrade ? `Grade ${highestGrade}` : pageMeta.gradeLevel;
 
   const section =

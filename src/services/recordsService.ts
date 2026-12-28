@@ -368,6 +368,10 @@ export async function batchImportStudents(
         if (op.type === 'create') {
           batch.set(ref, {
             ...base,
+            isDeleted: false,
+            deletedAt: null,
+            deletedBy: '',
+            deletedByName: '',
             ownerId: uid,
             createdAt: serverTimestamp(),
           });

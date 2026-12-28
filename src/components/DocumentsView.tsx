@@ -65,6 +65,7 @@ export function DocumentsView({
   const [docs, setDocs] = useState<SupportingDocument[]>([]);
   const [loading, setLoading] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [uploadStatus, setUploadStatus] = useState('');
   const [isDragging, setIsDragging] = useState(false);
   const [category, setCategory] = useState<DocumentCategory>('Form 137');
   const [notes, setNotes] = useState('');
@@ -107,7 +108,10 @@ export function DocumentsView({
     let uploadedCount = 0;
 
     try {
-      for (const file of files) {
+      for (let i = 0; i < files.length; i++) {
+        const file = files[i];
+        setUploadStatus(`Uploading ${i + 1} of ${files.length}: ${file.name}`);
+        await new Promise((resolve) => setTimeout(resolve, 0));
         if (file.size > 50 * 1024 * 1024) {
           onNotify('error', `Skipped ${file.name} (exceeds 50 MB limit).`);
           continue;
@@ -161,6 +165,7 @@ export function DocumentsView({
       onNotify('error', err instanceof Error ? err.message : 'Upload failed.');
     } finally {
       setUploading(false);
+      setUploadStatus('');
     }
   };
 
@@ -176,28 +181,38 @@ export function DocumentsView({
   };
 
   const handlePreview = async (docMeta: SupportingDocument) => {
-    const blob = await getLocalDocumentBlob(activeStudent!.id, docMeta.id);
-    if (!blob) {
-      onNotify('info', 'Metadata verified in Firestore; file bytes are cached only on the uploading device.');
-      return;
+    if (!activeStudent) return;
+    try {
+      const blob = await getLocalDocumentBlob(activeStudent.id, docMeta.id);
+      if (!blob) {
+        onNotify('info', 'Metadata verified in Firestore; file bytes are cached only on the uploading device.');
+        return;
+      }
+      const url = URL.createObjectURL(blob);
+      if (previewDoc?.url) URL.revokeObjectURL(previewDoc.url);
+      setPreviewDoc({ doc: docMeta, url });
+    } catch (err) {
+      onNotify('error', err instanceof Error ? err.message : 'Unable to preview document.');
     }
-    const url = URL.createObjectURL(blob);
-    if (previewDoc?.url) URL.revokeObjectURL(previewDoc.url);
-    setPreviewDoc({ doc: docMeta, url });
   };
 
   const handleDownload = async (docMeta: SupportingDocument) => {
-    const blob = await getLocalDocumentBlob(activeStudent!.id, docMeta.id);
-    if (!blob) {
-      onNotify('info', 'Local file copy is not available on this device.');
-      return;
+    if (!activeStudent) return;
+    try {
+      const blob = await getLocalDocumentBlob(activeStudent.id, docMeta.id);
+      if (!blob) {
+        onNotify('info', 'Local file copy is not available on this device.');
+        return;
+      }
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = docMeta.fileName;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      onNotify('error', err instanceof Error ? err.message : 'Unable to download document.');
     }
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = docMeta.fileName;
-    a.click();
-    URL.revokeObjectURL(url);
   };
 
   const handleDelete = async (docMeta: SupportingDocument) => {
@@ -344,8 +359,8 @@ export function DocumentsView({
               }`}
             >
               <Upload className="w-8 h-8 text-emerald-400 mx-auto mb-2.5" />
-              <p className="text-sm font-semibold text-white">
-                {uploading ? 'Hashing & Uploading…' : 'Drop files here or click to browse'}
+              <p className="text-sm font-semibold text-white truncate max-w-full">
+                {uploading ? uploadStatus || 'Hashing & Uploading…' : 'Drop files here or click to browse'}
               </p>
               <p className="text-[11px] text-slate-400 mt-1">
                 PDF, images, Word, or Excel · up to 50 MB per file

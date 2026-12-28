@@ -1,5 +1,4 @@
 import { ChangeEvent, DragEvent, useMemo, useRef, useState } from 'react';
-import Papa from 'papaparse';
 import * as XLSX from 'xlsx';
 import {
   AlertCircle,
@@ -41,6 +40,7 @@ import {
   inferMetadataFromPath,
   parseCsvOrTsvSmart,
   parseWorkbookSheetSmart,
+  readWorkbookSafe,
 } from '../utils/fileAutoFill';
 import { batchImportStudents } from '../services/recordsService';
 import { FilePreviewModal } from './FilePreviewModal';
@@ -58,6 +58,13 @@ interface ScannedFile {
 }
 
 const SUPPORTED_EXTS = new Set(['pdf', 'csv', 'tsv', 'txt', 'xlsx', 'xls', 'ods']);
+const MAX_BATCH_ROWS = 25000;
+const MAX_DETECTED_HEADERS = 80;
+const MAX_FILES_PER_BATCH = 500;
+
+function yieldToUi(): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, 0));
+}
 
 function getFileExtension(name: string): string {
   return name.split('.').pop()?.toLowerCase() ?? '';
@@ -141,10 +148,16 @@ async function readDirectoryEntriesRecursive(
     }
 
     const nextParent = parentPath ? `${parentPath}/${entry.name}` : entry.name;
-    const nested = await Promise.all(
-      collected.map((child) => readDirectoryEntriesRecursive(child, nextParent))
-    );
-    return nested.flat();
+    const flat: ScannedFile[] = [];
+    for (const child of collected) {
+      if (flat.length >= MAX_FILES_PER_BATCH) break;
+      const childFiles = await readDirectoryEntriesRecursive(child, nextParent);
+      for (const f of childFiles) {
+        if (flat.length >= MAX_FILES_PER_BATCH) break;
+        flat.push(f);
+      }
+    }
+    return flat;
   }
 
   return [];
@@ -161,8 +174,16 @@ async function extractDroppedItems(dataTransfer: DataTransfer): Promise<{
 
   if (entries.length > 0) {
     const hadDirectory = entries.some((e) => e.isDirectory);
-    const nested = await Promise.all(entries.map((e) => readDirectoryEntriesRecursive(e)));
-    return { files: nested.flat(), hadDirectory };
+    const flat: ScannedFile[] = [];
+    for (const entry of entries) {
+      if (flat.length >= MAX_FILES_PER_BATCH) break;
+      const nested = await readDirectoryEntriesRecursive(entry);
+      for (const f of nested) {
+        if (flat.length >= MAX_FILES_PER_BATCH) break;
+        flat.push(f);
+      }
+    }
+    return { files: flat, hadDirectory };
   }
 
   const rawFiles = Array.from(dataTransfer.files || []).map((file) => ({
@@ -226,17 +247,26 @@ export function ImportView({
   const [previewModalOpen, setPreviewModalOpen] = useState(false);
 
   const applyParsedRows = (rows: Record<string, unknown>[], labelName: string) => {
-    const cleaned = rows
-      .map((r) => {
-        const out: Record<string, string> = {};
-        for (const [k, v] of Object.entries(r)) {
-          const cleanKey = k.trim();
-          if (!cleanKey) continue;
-          out[cleanKey] = v === null || v === undefined ? '' : String(v).trim();
+    const capped = rows.length > MAX_BATCH_ROWS ? rows.slice(0, MAX_BATCH_ROWS) : rows;
+    const cleaned: Record<string, string>[] = [];
+    const headerSet = new Set<string>();
+
+    for (const r of capped) {
+      if (!r || typeof r !== 'object') continue;
+      const out: Record<string, string> = {};
+      let hasValue = false;
+      for (const [k, v] of Object.entries(r)) {
+        const cleanKey = k.trim();
+        if (!cleanKey) continue;
+        const strVal = v === null || v === undefined ? '' : String(v).trim();
+        out[cleanKey] = strVal;
+        if (strVal !== '') hasValue = true;
+        if (headerSet.size < MAX_DETECTED_HEADERS) {
+          headerSet.add(cleanKey);
         }
-        return out;
-      })
-      .filter((r) => Object.values(r).some((val) => val !== ''));
+      }
+      if (hasValue) cleaned.push(out);
+    }
 
     if (cleaned.length === 0) {
       setParseError(
@@ -245,7 +275,7 @@ export function ImportView({
       return;
     }
 
-    const detectedHeaders = Array.from(new Set(cleaned.flatMap((r) => Object.keys(r))));
+    const detectedHeaders = Array.from(headerSet);
 
     setHeaders(detectedHeaders);
     setRawRows(cleaned);
@@ -333,7 +363,7 @@ export function ImportView({
         setParsing(true);
         try {
           const buffer = await file.arrayBuffer();
-          const wb = XLSX.read(buffer, { type: 'array', cellDates: true });
+          const wb = readWorkbookSafe(buffer);
           if (wb.SheetNames.length === 0) {
             setParseError('The uploaded workbook contains no sheets.');
             return;
@@ -413,14 +443,35 @@ export function ImportView({
     let totalPages = 0;
     const errors: string[] = [];
 
+    const filesToProcess =
+      supportedFiles.length > MAX_FILES_PER_BATCH
+        ? supportedFiles.slice(0, MAX_FILES_PER_BATCH)
+        : supportedFiles;
+    let truncatedByRowCap = false;
+
+    const appendRowsSafely = (rows: Record<string, string>[]) => {
+      for (const row of rows) {
+        if (combinedRows.length >= MAX_BATCH_ROWS) {
+          truncatedByRowCap = true;
+          return;
+        }
+        combinedRows.push(row);
+      }
+    };
+
     try {
-      for (let i = 0; i < supportedFiles.length; i++) {
-        const { file, relativePath } = supportedFiles[i];
+      for (let i = 0; i < filesToProcess.length; i++) {
+        if (combinedRows.length >= MAX_BATCH_ROWS) {
+          truncatedByRowCap = true;
+          break;
+        }
+        const { file, relativePath } = filesToProcess[i];
         const ext = getFileExtension(file.name);
         const pathHints = inferMetadataFromPath(relativePath);
         setScanStatus(
-          `Reading file ${i + 1} of ${supportedFiles.length}: ${file.name}`
+          `Reading file ${i + 1} of ${filesToProcess.length}: ${file.name}`
         );
+        await yieldToUi();
 
         try {
           if (ext === 'pdf') {
@@ -437,21 +488,25 @@ export function ImportView({
                 gradeLevel: parsed.metadata.gradeLevel || pathHints.gradeLevel,
                 section: parsed.metadata.section,
               });
-              combinedRows.push(...enriched);
+              appendRowsSafely(enriched);
             }
           } else if (ext === 'csv' || ext === 'tsv' || ext === 'txt') {
             sheetCount++;
             const parsed = await parseCsvOrTsvSmart(file, pathHints);
-            combinedRows.push(...parsed.rows);
+            appendRowsSafely(parsed.rows);
           } else if (ext === 'xlsx' || ext === 'xls' || ext === 'ods') {
             sheetCount++;
             const buffer = await file.arrayBuffer();
-            const wb = XLSX.read(buffer, { type: 'array', cellDates: true });
+            const wb = readWorkbookSafe(buffer);
             for (const sName of wb.SheetNames) {
+              if (combinedRows.length >= MAX_BATCH_ROWS) {
+                truncatedByRowCap = true;
+                break;
+              }
               const sheet = wb.Sheets[sName];
               if (!sheet) continue;
               const parsed = parseWorkbookSheetSmart(sheet, pathHints, file.name);
-              combinedRows.push(...parsed.rows);
+              appendRowsSafely(parsed.rows);
             }
           }
         } catch {
@@ -461,15 +516,15 @@ export function ImportView({
 
       setIsPdfUpload(pdfCount > 0 && sheetCount === 0);
       const batchLabel = rootFolderName
-        ? `Folder: ${rootFolderName} (${supportedFiles.length} file${supportedFiles.length === 1 ? '' : 's'})`
-        : `${supportedFiles.length} files (${supportedFiles[0].file.name}${
-            supportedFiles.length > 1 ? ` + ${supportedFiles.length - 1} more` : ''
+        ? `Folder: ${rootFolderName} (${filesToProcess.length} file${filesToProcess.length === 1 ? '' : 's'})`
+        : `${filesToProcess.length} files (${filesToProcess[0].file.name}${
+            filesToProcess.length > 1 ? ` + ${filesToProcess.length - 1} more` : ''
           })`;
       setFileName(clampStr(batchLabel, FIELD_LIMITS.fileNameMax));
 
       if (combinedRows.length === 0) {
         setParseError(
-          `Could not extract any student rows from ${supportedFiles.length} supported file(s).${
+          `Could not extract any student rows from ${filesToProcess.length} supported file(s).${
             errors.length ? ` Issues: ${errors.slice(0, 5).join(', ')}` : ''
           }`
         );
@@ -483,6 +538,9 @@ export function ImportView({
 
       const skippedNotes = [
         ignoredCount > 0 && `${ignoredCount} unsupported file(s) ignored`,
+        supportedFiles.length > MAX_FILES_PER_BATCH &&
+          `capped at first ${MAX_FILES_PER_BATCH} files`,
+        truncatedByRowCap && `capped at ${MAX_BATCH_ROWS.toLocaleString()} rows`,
         errors.length > 0 &&
           `${errors.length} unreadable/empty (${errors.slice(0, 3).join(', ')}${
             errors.length > 3 ? '...' : ''
@@ -529,9 +587,17 @@ export function ImportView({
   const handleDrop = async (e: DragEvent<HTMLDivElement>) => {
     e.preventDefault();
     setDragActive(false);
-    const { files, hadDirectory } = await extractDroppedItems(e.dataTransfer);
-    if (files.length > 0) {
-      await processScannedFiles(files, hadDirectory);
+    try {
+      const { files, hadDirectory } = await extractDroppedItems(e.dataTransfer);
+      if (files.length > 0) {
+        await processScannedFiles(files, hadDirectory);
+      }
+    } catch (err) {
+      setParseError(
+        err instanceof Error
+          ? err.message
+          : 'Unable to read the dropped files or folder.'
+      );
     }
   };
 
@@ -540,7 +606,8 @@ export function ImportView({
     return rawRows.map((raw, idx) => {
       const get = (key: keyof StudentFormInput) => {
         const col = mapping[key];
-        return col ? String(raw[col] ?? '').trim() : '';
+        if (!col || !Object.prototype.hasOwnProperty.call(raw, col)) return '';
+        return String(raw[col] ?? '').trim();
       };
 
       const lrn = sanitizeLrn(get('lrn'));
@@ -996,7 +1063,7 @@ export function ImportView({
                       key={row.rowIndex}
                       className={
                         row.errors.length > 0
-                          ? 'bg-rose-950/60/50'
+                          ? 'bg-rose-950/60'
                           : row.isDuplicateInDb || row.isDuplicateInFile
                           ? 'bg-amber-950/40'
                           : ''

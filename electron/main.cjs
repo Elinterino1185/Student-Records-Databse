@@ -530,6 +530,23 @@ async function createWindow() {
     return { action: 'deny' };
   });
 
+  mainWindow.webContents.on('render-process-gone', async (_event, details) => {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    if (details.reason === 'clean-exit') return;
+    const choice = await dialog.showMessageBox(mainWindow, {
+      type: 'warning',
+      title: 'Workspace Recovered',
+      message: 'The records workspace ran out of memory or stopped unexpectedly.',
+      detail: `Reason: ${details.reason}. If you were batch-uploading very large files, try uploading in smaller batches (e.g. 20–50 files at a time).`,
+      buttons: ['Reload App', 'Close'],
+      defaultId: 0,
+      cancelId: 1,
+    });
+    if (choice.response === 0 && !mainWindow.isDestroyed()) {
+      void mainWindow.loadURL(`http://localhost:${started.port}`);
+    }
+  });
+
   await mainWindow.loadURL(`http://localhost:${started.port}`);
 }
 

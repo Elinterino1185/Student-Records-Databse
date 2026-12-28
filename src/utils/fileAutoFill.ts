@@ -49,12 +49,72 @@ const HEADER_MATCH_TERMS = [
   'remarks',
 ];
 
+const MAX_SHEET_ROWS = 5000;
+const MAX_SHEET_COLS = 60;
+const MAX_PROFILE_SCAN_ROWS = 250;
+
 function cellToString(val: unknown): string {
   if (val === null || val === undefined) return '';
   if (val instanceof Date && !Number.isNaN(val.getTime())) {
     return normalizeDateOfBirth(val);
   }
-  return String(val).trim();
+  try {
+    return String(val).trim();
+  } catch {
+    return '';
+  }
+}
+
+export function readWorkbookSafe(buffer: ArrayBuffer): XLSX.WorkBook {
+  return XLSX.read(buffer, {
+    type: 'array',
+    cellDates: true,
+    cellFormula: false,
+    cellHTML: false,
+    cellStyles: false,
+    sheetStubs: false,
+  });
+}
+
+function getSafeSheetRange(sheet: XLSX.WorkSheet): XLSX.Range | null {
+  const ref = sheet?.['!ref'];
+  if (!ref || typeof ref !== 'string') return null;
+  let range: XLSX.Range;
+  try {
+    range = XLSX.utils.decode_range(ref);
+  } catch {
+    return null;
+  }
+  if (
+    !Number.isFinite(range.s.r) ||
+    !Number.isFinite(range.e.r) ||
+    !Number.isFinite(range.s.c) ||
+    !Number.isFinite(range.e.c) ||
+    range.e.r < range.s.r ||
+    range.e.c < range.s.c
+  ) {
+    return null;
+  }
+  return {
+    s: { r: range.s.r, c: range.s.c },
+    e: {
+      r: Math.min(range.e.r, range.s.r + MAX_SHEET_ROWS - 1),
+      c: Math.min(range.e.c, range.s.c + MAX_SHEET_COLS - 1),
+    },
+  };
+}
+
+function readSheetGridSafe(sheet: XLSX.WorkSheet): unknown[][] {
+  const clampedRange = getSafeSheetRange(sheet);
+  if (!clampedRange) return [];
+  const rawGrid = XLSX.utils.sheet_to_json<unknown[]>(sheet, {
+    header: 1,
+    defval: '',
+    raw: true,
+    range: clampedRange,
+    blankrows: false,
+  });
+  return Array.isArray(rawGrid) ? rawGrid.slice(0, MAX_SHEET_ROWS) : [];
 }
 
 export function inferMetadataFromPath(relativePath: string): {
@@ -222,8 +282,34 @@ export function extractTableFromGrid(
     section: preamble.section || '',
   };
 
-  const rawHeaders = (grid[headerIdx] || []).map((cell, colIdx) => {
-    const label = cellToString(cell);
+  const maxColsDetected = Math.min(
+    MAX_SHEET_COLS,
+    grid.reduce((max, row) => Math.max(max, Array.isArray(row) ? row.length : 0), 0)
+  );
+  const headerSource = Array.isArray(grid[headerIdx]) ? grid[headerIdx] : [];
+  const colIndices: number[] = [];
+  for (let c = 0; c < maxColsDetected; c++) {
+    const hasHeader = cellToString(headerSource[c]) !== '';
+    if (hasHeader) {
+      colIndices.push(c);
+      continue;
+    }
+    let hasSampleData = false;
+    const scanLimit = Math.min(grid.length, headerIdx + 30);
+    for (let r = headerIdx + 1; r < scanLimit; r++) {
+      if (cellToString(grid[r]?.[c]) !== '') {
+        hasSampleData = true;
+        break;
+      }
+    }
+    if (hasSampleData) colIndices.push(c);
+  }
+  if (colIndices.length === 0) {
+    return { rows: [], metadata: effectiveMeta };
+  }
+
+  const rawHeaders = colIndices.map((colIdx) => {
+    const label = cellToString(headerSource[colIdx]);
     return label || `Column_${colIdx + 1}`;
   });
 
@@ -246,8 +332,8 @@ export function extractTableFromGrid(
   let currentSexContext: 'Male' | 'Female' | null = null;
 
   for (let r = headerIdx + 1; r < grid.length; r++) {
-    const rawCells = grid[r] || [];
-    const strCells = uniqueHeaders.map((_, idx) => cellToString(rawCells[idx]));
+    const rawCells = Array.isArray(grid[r]) ? grid[r] : [];
+    const strCells = colIndices.map((colIdx) => cellToString(rawCells[colIdx]));
 
     if (strCells.every((c) => c === '')) continue;
 
@@ -311,12 +397,14 @@ export async function parseCsvOrTsvSmart(
   const text = await file.text();
   const parsed = Papa.parse<string[]>(text, {
     header: false,
-    skipEmptyLines: false,
+    skipEmptyLines: true,
+    preview: MAX_SHEET_ROWS,
   });
-  const table = extractTableFromGrid(parsed.data, pathHints);
+  const grid = Array.isArray(parsed.data) ? parsed.data : [];
+  const table = extractTableFromGrid(grid, pathHints);
   let rows = table.rows;
   if (rows.length === 0) {
-    const profileRow = extractProfileFromKeyValueGrid(parsed.data, pathHints);
+    const profileRow = extractProfileFromKeyValueGrid(grid, pathHints);
     if (profileRow) rows = [profileRow];
   }
 
@@ -362,11 +450,7 @@ export function parseWorkbookSheetSmart(
   pathHints?: { schoolYear?: string; gradeLevel?: string },
   fileName?: string
 ): SmartGridResult {
-  const grid = XLSX.utils.sheet_to_json<unknown[]>(sheet, {
-    header: 1,
-    defval: '',
-    raw: true,
-  });
+  const grid = readSheetGridSafe(sheet);
   const table = extractTableFromGrid(grid, pathHints);
   let rows = table.rows;
   if (rows.length === 0) {
@@ -488,7 +572,7 @@ export async function extractSingleLearnerFromFile(
     }
   } else if (ext === 'xlsx' || ext === 'xls' || ext === 'ods') {
     const buffer = await file.arrayBuffer();
-    const wb = XLSX.read(buffer, { type: 'array', cellDates: true });
+    const wb = readWorkbookSafe(buffer);
     for (const sheetName of wb.SheetNames) {
       const sheet = wb.Sheets[sheetName];
       if (!sheet) continue;
@@ -502,11 +586,7 @@ export async function extractSingleLearnerFromFile(
       for (const sheetName of wb.SheetNames) {
         const sheet = wb.Sheets[sheetName];
         if (!sheet) continue;
-        const grid = XLSX.utils.sheet_to_json<unknown[]>(sheet, {
-          header: 1,
-          defval: '',
-          raw: true,
-        });
+        const grid = readSheetGridSafe(sheet);
         const profileRow = extractProfileFromKeyValueGrid(grid, pathHints);
         if (profileRow) {
           candidateRows = [profileRow];
@@ -554,15 +634,17 @@ function extractProfileFromKeyValueGrid(
   grid: unknown[][],
   pathHints?: { schoolYear?: string; gradeLevel?: string }
 ): Record<string, string> | null {
-  const rowTexts = grid
-    .map((r) => (r || []).map(cellToString).filter(Boolean).join(' '))
+  const scanGrid = grid.slice(0, MAX_PROFILE_SCAN_ROWS);
+  const rowTexts = scanGrid
+    .map((r) => (Array.isArray(r) ? r.slice(0, 30) : []).map(cellToString).filter(Boolean).join(' '))
     .filter(Boolean);
   const fullText = rowTexts.join('\n');
   if (!fullText.trim()) return null;
 
   const findAdjacentOrInlineValue = (labelPattern: RegExp): string => {
-    for (let r = 0; r < grid.length; r++) {
-      const cells = (grid[r] || []).map(cellToString);
+    for (let r = 0; r < scanGrid.length; r++) {
+      const row = Array.isArray(scanGrid[r]) ? scanGrid[r].slice(0, 30) : [];
+      const cells = row.map(cellToString);
       for (let c = 0; c < cells.length; c++) {
         const cell = cells[c];
         if (!cell) continue;
@@ -574,7 +656,7 @@ function extractProfileFromKeyValueGrid(
             if (cells[nc]) return cells[nc];
           }
           // Look one cell directly below (common in Form 137 Excel templates)
-          const below = cellToString(grid[r + 1]?.[c]);
+          const below = cellToString(scanGrid[r + 1]?.[c]);
           if (below) return below;
         }
       }

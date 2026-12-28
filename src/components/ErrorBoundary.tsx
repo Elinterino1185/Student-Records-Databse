@@ -18,9 +18,17 @@ export class ErrorBoundary extends Component<Props, State> {
   };
 
   public static getDerivedStateFromError(error: Error): State {
+    let message = 'An unexpected error occurred while rendering this view.';
+    try {
+      message = parseFirestoreErrorMessage(error) || message;
+    } catch {
+      if (error && typeof error.message === 'string' && error.message.trim()) {
+        message = error.message;
+      }
+    }
     return {
       hasError: true,
-      message: parseFirestoreErrorMessage(error),
+      message,
     };
   }
 
