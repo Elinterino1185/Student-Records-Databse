@@ -53,6 +53,8 @@ import { RecordsView } from './components/RecordsView';
 import { ImportView } from './components/ImportView';
 import { ReportMode, ReportsView } from './components/ReportsView';
 import { SettingsView } from './components/SettingsView';
+import { PWAInstallButton } from './components/PWAInstallButton';
+import { OfflineIndicator } from './components/OfflineIndicator';
 
 type AccessState = 'checking' | 'admin' | 'staff' | 'unauthorized';
 
@@ -498,14 +500,17 @@ function RegistrarWorkspace() {
               {isAdmin ? 'Head Registrar (Admin)' : 'Authorized Staff'}
             </p>
           </div>
-          <button
-            type="button"
-            onClick={handleSignOut}
-            className="w-full inline-flex items-center justify-center gap-2 px-3 py-1.5 text-xs font-medium text-slate-200 bg-white/8 border border-white/15 rounded-md hover:bg-white/15 transition-colors cursor-pointer"
-          >
-            <LogOut className="w-3.5 h-3.5" />
-            Sign Out
-          </button>
+          <div className="space-y-2">
+            <PWAInstallButton variant="sidebar" />
+            <button
+              type="button"
+              onClick={handleSignOut}
+              className="w-full inline-flex items-center justify-center gap-2 px-3 py-1.5 text-xs font-medium text-slate-200 bg-white/8 border border-white/15 rounded-md hover:bg-white/15 transition-colors cursor-pointer"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              Sign Out
+            </button>
+          </div>
         </div>
       </aside>
 
@@ -614,6 +619,7 @@ function RegistrarWorkspace() {
             >
               <Settings className="w-4 h-4" />
             </button>
+            <PWAInstallButton variant="header" />
             {activeView !== 'import' && (
               <button
                 type="button"
@@ -705,6 +711,9 @@ function RegistrarWorkspace() {
         onSave={handleSaveStudent}
         onPrintRecord={handlePrintSingle}
       />
+
+      {/* Offline connectivity indicator */}
+      <OfflineIndicator />
 
       {/* Toast Notification */}
       {toast && (

@@ -4,6 +4,7 @@ import {
   Database,
   Download,
   FileSpreadsheet,
+  MonitorDown,
   Save,
   SlidersHorizontal,
   Trash2,
@@ -645,6 +646,18 @@ export function SettingsView({
                 <FileSpreadsheet className="w-3.5 h-3.5" />
                 Backup Excel
               </button>
+            </div>
+          </div>
+
+          <div className="bg-white border border-slate-200 rounded-xl p-6 flex items-start gap-3">
+            <MonitorDown className="w-5 h-5 text-school-900 shrink-0 mt-0.5" />
+            <div>
+              <h3 className="font-display text-sm font-semibold text-slate-900">
+                Windows Desktop Installer (.exe) &amp; App Install
+              </h3>
+              <p className="text-xs text-slate-600 mt-1 leading-relaxed">
+                You can install this app directly from Chrome or Edge using the <strong>Install App</strong> button in the header/sidebar, or download a standalone Windows <code>.exe</code> Setup installer from GitHub: push your latest code to GitHub, open the repository&apos;s <strong>Actions</strong> tab, select <strong>Build Windows Installer</strong>, and download <strong>TNHS-Student-Records-Windows-Installer</strong>.
+              </p>
             </div>
           </div>
 
