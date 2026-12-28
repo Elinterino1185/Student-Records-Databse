@@ -39,9 +39,7 @@ export function QuickSearchModal({
     if (!open) return;
     setQuery(initialQuery);
     setField(initialField);
-    const id = requestAnimationFrame(() => {
-      inputRef.current?.focus();
-    });
+    const id = requestAnimationFrame(() => inputRef.current?.focus());
     return () => cancelAnimationFrame(id);
   }, [open, initialQuery, initialField]);
 
@@ -59,14 +57,13 @@ export function QuickSearchModal({
 
   const results = useMemo(() => {
     const trimmed = query.trim();
-    const list = trimmed
+    return trimmed
       ? students.filter((s) => matchesStudentSearch(s, trimmed, field))
       : [...students].sort(
           (a, b) =>
             (b.updatedAt?.seconds ?? 0) - (a.updatedAt?.seconds ?? 0) ||
             a.lastName.localeCompare(b.lastName)
         );
-    return list;
   }, [students, query, field]);
 
   if (!open) return null;
@@ -88,25 +85,23 @@ export function QuickSearchModal({
 
   return (
     <div
-      className="no-print fixed inset-0 z-50 flex items-start justify-center bg-school-950/50 backdrop-blur-[1px] pt-12 sm:pt-20 px-4"
+      className="no-print fixed inset-0 z-50 flex items-start justify-center bg-black/70 backdrop-blur-[1px] pt-12 sm:pt-20 px-4"
       role="dialog"
       aria-modal="true"
-      aria-label="Search student records"
     >
       <div className="fixed inset-0" onClick={onClose} />
 
-      <div className="relative z-10 w-full max-w-2xl bg-white border border-slate-200 rounded-xl shadow-2xl overflow-hidden">
-        {/* Search Input Header */}
-        <form onSubmit={handleSubmit} className="border-b border-slate-200">
-          <div className="flex items-center gap-2.5 px-4 py-3">
-            <Search className="w-5 h-5 text-school-900 shrink-0" />
+      <div className="relative z-10 w-full max-w-2xl workspace-card rounded-xl shadow-2xl overflow-hidden">
+        <form onSubmit={handleSubmit} className="border-b border-navy-700">
+          <div className="flex items-center gap-2.5 px-4 py-3 bg-navy-850">
+            <Search className="w-5 h-5 text-cyan-400 shrink-0" />
             <input
               ref={inputRef}
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder={activeFieldMeta.placeholder}
-              className="flex-1 min-w-0 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none"
+              className="flex-1 min-w-0 text-sm bg-transparent text-white placeholder:text-slate-500 focus:outline-none"
             />
             {query && (
               <button
@@ -115,8 +110,7 @@ export function QuickSearchModal({
                   setQuery('');
                   inputRef.current?.focus();
                 }}
-                className="p-1 text-slate-400 hover:text-slate-700 rounded cursor-pointer"
-                aria-label="Clear search"
+                className="p-1 text-slate-400 hover:text-white rounded cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -124,16 +118,15 @@ export function QuickSearchModal({
             <button
               type="button"
               onClick={onClose}
-              className="px-2 py-1 text-[11px] font-mono text-slate-500 bg-slate-100 border border-slate-200 rounded hover:bg-slate-200 cursor-pointer shrink-0"
+              className="px-2 py-1 text-[11px] font-mono text-slate-400 bg-navy-900 border border-navy-600 rounded hover:text-white cursor-pointer shrink-0"
             >
               Esc
             </button>
           </div>
 
-          {/* Search Field Options */}
-          <div className="px-4 py-2.5 bg-slate-50 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+          <div className="px-4 py-2.5 bg-navy-900 border-t border-navy-700/70 flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-[11px] font-medium text-slate-500 mr-1">Search in:</span>
+              <span className="text-[11px] font-medium text-slate-400 mr-1">Search in:</span>
               {SEARCH_FIELD_OPTIONS.map((opt) => {
                 const active = field === opt.value;
                 return (
@@ -144,10 +137,10 @@ export function QuickSearchModal({
                       setField(opt.value);
                       inputRef.current?.focus();
                     }}
-                    className={`px-2 py-1 text-[11px] font-medium rounded transition-colors cursor-pointer whitespace-nowrap ${
+                    className={`px-2 py-1 text-[11px] font-medium rounded cursor-pointer whitespace-nowrap ${
                       active
-                        ? 'bg-school-900 text-white'
-                        : 'bg-white text-slate-600 border border-slate-200 hover:text-slate-900 hover:border-slate-300'
+                        ? 'bg-cyan-600 text-white'
+                        : 'bg-navy-800 text-slate-300 border border-navy-700 hover:text-white'
                     }`}
                   >
                     {opt.label}
@@ -155,27 +148,25 @@ export function QuickSearchModal({
                 );
               })}
             </div>
-
-            <span className="text-[11px] font-mono text-slate-500 tabular-nums">
+            <span className="text-[11px] font-mono text-slate-400 tabular-nums">
               {results.length.toLocaleString()} {results.length === 1 ? 'match' : 'matches'}
             </span>
           </div>
         </form>
 
-        {/* Results List */}
-        <div className="max-h-[55vh] overflow-y-auto archive-scroll divide-y divide-slate-100">
+        <div className="max-h-[55vh] overflow-y-auto archive-scroll divide-y divide-navy-700/60">
           {students.length === 0 ? (
             <div className="px-6 py-12 text-center">
-              <p className="text-sm font-semibold text-slate-900">No student records yet</p>
-              <p className="text-xs text-slate-500 mt-1">
+              <p className="text-sm font-semibold text-white">No student records yet</p>
+              <p className="text-xs text-slate-400 mt-1">
                 Import student files or add a record to search the archive.
               </p>
             </div>
           ) : visibleResults.length === 0 ? (
             <div className="px-6 py-12 text-center">
-              <p className="text-sm font-semibold text-slate-900">No matching learners found</p>
-              <p className="text-xs text-slate-500 mt-1">
-                Try switching &ldquo;Search in&rdquo; to All Fields or checking the LRN/spelling.
+              <p className="text-sm font-semibold text-white">No matching learners found</p>
+              <p className="text-xs text-slate-400 mt-1">
+                Try switching &ldquo;Search in&rdquo; to All Fields or checking the LRN.
               </p>
             </div>
           ) : (
@@ -186,39 +177,34 @@ export function QuickSearchModal({
                   onClose();
                   onViewDossier(student);
                 }}
-                className="px-4 py-3 hover:bg-school-50/70 transition-colors cursor-pointer flex items-center justify-between gap-3"
+                className="px-4 py-3 hover:bg-navy-750/70 transition-colors cursor-pointer flex items-center justify-between gap-3"
               >
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2 min-w-0">
-                    <p className="text-sm font-semibold text-slate-900 truncate">
+                    <p className="text-sm font-semibold text-white truncate">
                       {student.lastName.toUpperCase()}, {student.firstName}
                       {student.middleName ? ` ${student.middleName}` : ''}
-                      {student.nameExtension ? ` ${student.nameExtension}` : ''}
                     </p>
-                    <span className="font-mono text-[11px] text-school-900 bg-school-50 border border-school-200 px-1.5 py-0.5 rounded tabular-nums shrink-0">
+                    <span className="font-mono text-[11px] text-cyan-300 bg-cyan-500/10 border border-cyan-500/30 px-1.5 py-0.5 rounded tabular-nums shrink-0">
                       {student.lrn}
                     </span>
                   </div>
-                  <p className="text-xs text-slate-500 mt-0.5 truncate tabular-nums">
+                  <p className="text-xs text-slate-400 mt-0.5 truncate tabular-nums">
                     {student.gradeLevel} · {student.sectionAttended} · SY {student.lastSchoolYear}
                     {student.dateOfBirth ? ` · DOB ${formatDisplayDate(student.dateOfBirth)}` : ''}
                     {` · ${student.status}`}
                   </p>
                 </div>
 
-                <div
-                  className="flex items-center gap-1 shrink-0"
-                  onClick={(e) => e.stopPropagation()}
-                >
+                <div className="flex items-center gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
                   <button
                     type="button"
                     onClick={() => {
                       onClose();
                       onViewDossier(student);
                     }}
-                    className="p-1.5 text-slate-500 hover:text-school-900 hover:bg-school-100 rounded transition-colors cursor-pointer"
-                    title="Open student dossier"
-                    aria-label={`View ${student.lastName}, ${student.firstName}`}
+                    className="p-1.5 text-slate-400 hover:text-cyan-300 hover:bg-navy-800 rounded cursor-pointer"
+                    title="Open student workspace"
                   >
                     <Eye className="w-4 h-4" />
                   </button>
@@ -228,9 +214,8 @@ export function QuickSearchModal({
                       onClose();
                       onEdit(student);
                     }}
-                    className="p-1.5 text-slate-500 hover:text-school-900 hover:bg-school-100 rounded transition-colors cursor-pointer"
+                    className="p-1.5 text-slate-400 hover:text-blue-300 hover:bg-navy-800 rounded cursor-pointer"
                     title="Edit record"
-                    aria-label={`Edit ${student.lastName}, ${student.firstName}`}
                   >
                     <Pencil className="w-3.5 h-3.5" />
                   </button>
@@ -240,9 +225,8 @@ export function QuickSearchModal({
                       onClose();
                       onPrint(student);
                     }}
-                    className="p-1.5 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded transition-colors cursor-pointer"
+                    className="p-1.5 text-slate-400 hover:text-amber-300 hover:bg-navy-800 rounded cursor-pointer"
                     title="Print individual record sheet"
-                    aria-label={`Print ${student.lastName}, ${student.firstName}`}
                   >
                     <Printer className="w-3.5 h-3.5" />
                   </button>
@@ -252,12 +236,11 @@ export function QuickSearchModal({
           )}
         </div>
 
-        {/* Footer Action */}
-        <div className="px-4 py-2.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-3 text-xs">
-          <span className="text-slate-500 truncate">
+        <div className="px-4 py-2.5 bg-navy-900 border-t border-navy-700 flex items-center justify-between gap-3 text-xs">
+          <span className="text-slate-400 truncate">
             {results.length > visibleResults.length
               ? `Showing top ${visibleResults.length} of ${results.length.toLocaleString()} matches`
-              : 'Click a learner to open their permanent dossier'}
+              : 'Click a learner to open their Student Workspace'}
           </span>
           <button
             type="button"
@@ -265,7 +248,7 @@ export function QuickSearchModal({
               onApplyToDirectory(query, field);
               onClose();
             }}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-school-900 bg-white border border-slate-300 rounded-md hover:bg-slate-100 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-navy-750 border border-navy-600 rounded-md hover:bg-navy-700 cursor-pointer whitespace-nowrap"
           >
             Show in Directory
             <ArrowRight className="w-3.5 h-3.5" />

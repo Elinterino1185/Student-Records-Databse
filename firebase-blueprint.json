@@ -83,6 +83,27 @@
           "minLength": 1,
           "maxLength": 380
         },
+        "isDeleted": {
+          "type": "boolean",
+          "description": "Soft-delete flag preserving record recoverability and audit trail."
+        },
+        "deletedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp when soft-deleted (null when active)."
+        },
+        "deletedBy": {
+          "type": "string",
+          "description": "UID of user who soft-deleted the record.",
+          "minLength": 0,
+          "maxLength": 128
+        },
+        "deletedByName": {
+          "type": "string",
+          "description": "Display name of user who soft-deleted the record.",
+          "minLength": 0,
+          "maxLength": 120
+        },
         "ownerId": {
           "type": "string",
           "description": "UID of the registrar who created this record.",
@@ -126,6 +147,214 @@
         "updatedBy",
         "createdAt",
         "updatedAt"
+      ]
+    },
+    "GradeEntry": {
+      "title": "Transcript Grade Entry",
+      "description": "A subject grade record inside a learner's permanent academic transcript.",
+      "type": "object",
+      "properties": {
+        "courseCode": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 24
+        },
+        "courseTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "schoolYear": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20
+        },
+        "gradeLevel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 30
+        },
+        "credits": {
+          "type": "number"
+        },
+        "finalGrade": {
+          "type": "number"
+        },
+        "remarks": {
+          "type": "string",
+          "enum": ["Passed", "Excellent", "Needs Improvement", "Failed", "Dropped"]
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "courseCode",
+        "courseTitle",
+        "schoolYear",
+        "gradeLevel",
+        "credits",
+        "finalGrade",
+        "remarks",
+        "ownerId",
+        "updatedBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SupportingDocument": {
+      "title": "Supporting Document Record",
+      "description": "Metadata and SHA-256 integrity checksum for an uploaded learner document.",
+      "type": "object",
+      "properties": {
+        "fileName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "fileSizeBytes": {
+          "type": "number"
+        },
+        "mimeType": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "category": {
+          "type": "string",
+          "enum": ["Birth Certificate", "Form 137", "Transfer Credential", "Report Card", "Good Moral", "Other"]
+        },
+        "checksumSha256": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "version": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 16
+        },
+        "versionNumber": {
+          "type": "number"
+        },
+        "notes": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 240
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "uploadedByName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "fileName",
+        "fileSizeBytes",
+        "mimeType",
+        "category",
+        "checksumSha256",
+        "version",
+        "versionNumber",
+        "notes",
+        "ownerId",
+        "uploadedByName",
+        "createdAt"
+      ]
+    },
+    "AuditLog": {
+      "title": "Immutable Audit Log Entry",
+      "description": "Append-only audit trail entry recording every permanent record action.",
+      "type": "object",
+      "properties": {
+        "action": {
+          "type": "string",
+          "enum": [
+            "record_created",
+            "record_updated",
+            "record_soft_deleted",
+            "record_restored",
+            "record_purged",
+            "transcript_saved",
+            "transcript_deleted",
+            "document_uploaded",
+            "document_deleted",
+            "batch_import",
+            "config_updated"
+          ]
+        },
+        "entityType": {
+          "type": "string",
+          "enum": ["student", "grade", "document", "import", "config"]
+        },
+        "entityId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "entityLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "actorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "actorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "action",
+        "entityType",
+        "entityId",
+        "entityLabel",
+        "summary",
+        "actorId",
+        "actorName",
+        "createdAt"
       ]
     },
     "SchoolConfig": {
@@ -349,7 +578,19 @@
   "firestore": {
     "/students/{studentId}": {
       "schema": { "$ref": "#/entities/StudentRecord" },
-      "description": "Permanent scholastic records indexed by normalized LRN or validated ID."
+      "description": "Permanent scholastic records indexed by normalized LRN or validated ID, supporting soft delete."
+    },
+    "/students/{studentId}/grades/{gradeId}": {
+      "schema": { "$ref": "#/entities/GradeEntry" },
+      "description": "Subject transcript and final grade entries per student."
+    },
+    "/students/{studentId}/documents/{docId}": {
+      "schema": { "$ref": "#/entities/SupportingDocument" },
+      "description": "Supporting document metadata with SHA-256 checksum and version tracking."
+    },
+    "/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Immutable append-only audit trail for record changes, soft deletes, uploads, and imports."
     },
     "/schoolConfig/{configId}": {
       "schema": { "$ref": "#/entities/SchoolConfig" },

@@ -36,21 +36,21 @@ export class ErrorBoundary extends Component<Props, State> {
   public render() {
     if (this.state.hasError) {
       return (
-        <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6">
-          <div className="max-w-lg w-full bg-white border border-slate-200 rounded-lg p-8">
-            <div className="flex items-center gap-3 text-red-700 mb-4">
+        <div className="min-h-screen bg-[#0c141e] flex items-center justify-center p-6">
+          <div className="max-w-lg w-full workspace-card rounded-xl p-8">
+            <div className="flex items-center gap-3 text-rose-400 mb-4">
               <AlertTriangle className="w-6 h-6 shrink-0" />
-              <h1 className="text-xl font-semibold font-display text-slate-900">
+              <h1 className="text-xl font-semibold font-display text-white">
                 Unable to load records workspace
               </h1>
             </div>
-            <p className="text-sm text-slate-600 leading-relaxed mb-6">
+            <p className="text-sm text-slate-300 leading-relaxed mb-6">
               {this.state.message || 'An unexpected error occurred while connecting to the student records database.'}
             </p>
             <button
               type="button"
               onClick={this.handleReload}
-              className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-school-900 rounded-md hover:bg-school-800 transition-colors cursor-pointer whitespace-nowrap"
+              className="action-btn-teal inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white rounded-md cursor-pointer whitespace-nowrap"
             >
               <RotateCcw className="w-4 h-4" />
               Reload Application

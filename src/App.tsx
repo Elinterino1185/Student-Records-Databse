@@ -11,21 +11,24 @@ import {
   User,
 } from 'firebase/auth';
 import {
+  ClipboardList,
   FileText,
-  FolderArchive,
+  FolderUp,
+  Home,
   LogOut,
   Menu,
   Plus,
   RefreshCw,
   Search,
   Settings,
-  Upload,
+  Users,
   X,
 } from 'lucide-react';
 import { auth, googleProvider, parseFirestoreErrorMessage } from './firebase';
 import {
   AccessRequest,
   AppPreferences,
+  AuditLogEntry,
   BOOTSTRAPPED_ADMIN_EMAILS,
   DEFAULT_APP_PREFERENCES,
   DEFAULT_SCHOOL_CONFIG,
@@ -42,17 +45,20 @@ import {
   checkIsStaff,
   createStudentRecord,
   declineAccessRequest,
-  deleteStudentRecord,
-  deleteStudentsBatch,
   fetchAccessRequests,
   fetchAllStudents,
+  fetchAuditLogs,
   fetchImportLogs,
   fetchMyAccessRequest,
   fetchSchoolConfig,
   fetchStaffList,
+  purgeStudentRecord,
+  restoreStudentRecord,
   revokeStaffMember,
   saveSchoolConfig,
   seedSampleRecords,
+  softDeleteStudentRecord,
+  softDeleteStudentsBatch,
   submitAccessRequest,
   updateStudentRecord,
 } from './services/recordsService';
@@ -60,8 +66,12 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { SchoolSeal } from './components/SchoolSeal';
 import { SignInGate } from './components/SignInGate';
 import { StudentFormModal } from './components/StudentFormModal';
+import { DashboardView } from './components/DashboardView';
 import { RecordsView } from './components/RecordsView';
-import { ImportView } from './components/ImportView';
+import { StudentWorkspaceView } from './components/StudentWorkspaceView';
+import { TranscriptsView } from './components/TranscriptsView';
+import { DocumentsView } from './components/DocumentsView';
+import { AuditLogView } from './components/AuditLogView';
 import { ReportMode, ReportsView } from './components/ReportsView';
 import { SettingsView } from './components/SettingsView';
 import { PWAInstallButton } from './components/PWAInstallButton';
@@ -70,13 +80,14 @@ import { QuickSearchModal } from './components/QuickSearchModal';
 import { StudentDetailDrawer } from './components/StudentDetailDrawer';
 import { getCachedSchoolLogo, setCachedSchoolLogo } from './utils/logoHelper';
 import { SearchFieldOption } from './utils/searchHelpers';
+import { formatFullName } from './utils/studentHelpers';
 
 type AccessState = 'checking' | 'admin' | 'staff' | 'unverified' | 'unauthorized';
 
 interface ToastMessage {
   id: number;
   text: string;
-  tone: 'success' | 'error';
+  tone: 'success' | 'error' | 'info';
 }
 
 const PREFS_STORAGE_KEY = 'tnhs_registrar_preferences_v1';
@@ -91,11 +102,13 @@ function loadStoredPreferences(): AppPreferences {
   }
 }
 
-const NAV_ITEMS: { id: NavView; label: string; icon: typeof FolderArchive }[] = [
-  { id: 'records', label: 'Records Directory', icon: FolderArchive },
-  { id: 'import', label: 'Import Files', icon: Upload },
-  { id: 'reports', label: 'Print & Reports', icon: FileText },
-  { id: 'settings', label: 'Settings', icon: Settings },
+const NAV_ITEMS: { id: NavView; label: string; icon: typeof Users }[] = [
+  { id: 'dashboard', label: 'Dashboard', icon: Home },
+  { id: 'records', label: 'Student Records', icon: Users },
+  { id: 'transcripts', label: 'Transcript & Grades', icon: FileText },
+  { id: 'documents', label: 'Documents & Uploads', icon: FolderUp },
+  { id: 'audit', label: 'Audit Log', icon: ClipboardList },
+  { id: 'settings', label: 'System Settings', icon: Settings },
 ];
 
 function RegistrarWorkspace() {
@@ -108,9 +121,16 @@ function RegistrarWorkspace() {
   const [authError, setAuthError] = useState<string | null>(null);
 
   const [activeView, setActiveView] = useState<NavView>('records');
+  const [showReports, setShowReports] = useState(false);
+  const [documentsSubTab, setDocumentsSubTab] = useState<'vault' | 'import'>('vault');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
-  const [students, setStudents] = useState<StudentRecord[]>([]);
+  const [allStudents, setAllStudents] = useState<StudentRecord[]>([]);
+  const [workspaceStudentId, setWorkspaceStudentId] = useState<string | null>(null);
+  const [selectedStudentId, setSelectedStudentId] = useState<string | null>(null);
+  const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
+  const [logsLoading, setLogsLoading] = useState(false);
+
   const [schoolConfig, setSchoolConfig] = useState<SchoolConfig>(() => ({
     ...DEFAULT_SCHOOL_CONFIG,
     logoUrl: getCachedSchoolLogo(),
@@ -121,12 +141,17 @@ function RegistrarWorkspace() {
   const [accessRequests, setAccessRequests] = useState<AccessRequest[]>([]);
   const [dataLoading, setDataLoading] = useState(false);
 
+  // Dashboard cross-filter state forwarded to directory
+  const [chartGrade, setChartGrade] = useState('all');
+  const [chartSchoolYear, setChartSchoolYear] = useState('all');
+  const [chartStatus, setChartStatus] = useState('all');
+
   const [modalOpen, setModalOpen] = useState(false);
   const [editingRecord, setEditingRecord] = useState<StudentRecord | null>(null);
   const [quickSearchOpen, setQuickSearchOpen] = useState(false);
   const [quickViewRecord, setQuickViewRecord] = useState<StudentRecord | null>(null);
-  const [quickDeleteRecord, setQuickDeleteRecord] = useState<StudentRecord | null>(null);
-  const [quickDeleting, setQuickDeleting] = useState(false);
+  const [softDeleteTarget, setSoftDeleteTarget] = useState<StudentRecord | null>(null);
+  const [deletingBusy, setDeletingBusy] = useState(false);
   const [directorySearch, setDirectorySearch] = useState<{
     key: number;
     query: string;
@@ -154,7 +179,24 @@ function RegistrarWorkspace() {
     setToast({ id, text, tone });
     setTimeout(() => {
       setToast((prev) => (prev?.id === id ? null : prev));
-    }, 4000);
+    }, 4200);
+  }, []);
+
+  const notifyTyped = useCallback(
+    (tone: 'success' | 'error' | 'info', message: string) => showToast(message, tone),
+    [showToast]
+  );
+
+  const refreshAuditLogs = useCallback(async () => {
+    setLogsLoading(true);
+    try {
+      const logs = await fetchAuditLogs(150);
+      setAuditLogs(logs);
+    } catch {
+      // silent fallback on initial empty audit logs
+    } finally {
+      setLogsLoading(false);
+    }
   }, []);
 
   const loadWorkspaceData = useCallback(
@@ -162,15 +204,17 @@ function RegistrarWorkspace() {
       if (role !== 'admin' && role !== 'staff') return;
       setDataLoading(true);
       try {
-        const [studentRows, config, logs] = await Promise.all([
+        const [studentRows, config, logs, audit] = await Promise.all([
           fetchAllStudents(2000),
           fetchSchoolConfig(),
           fetchImportLogs(),
+          fetchAuditLogs(150).catch(() => [] as AuditLogEntry[]),
         ]);
-        setStudents(studentRows);
+        setAllStudents(studentRows);
         setSchoolConfig(config);
         setCachedSchoolLogo(config.logoUrl || '');
         setImportLogs(logs);
+        setAuditLogs(audit);
 
         if (role === 'admin') {
           const [staff, reqs] = await Promise.all([
@@ -197,7 +241,8 @@ function RegistrarWorkspace() {
       if (!targetUser) {
         setAccessState('unauthorized');
         setMyAccessRequest(null);
-        setStudents([]);
+        setAllStudents([]);
+        setAuditLogs([]);
         setImportLogs([]);
         setStaffList([]);
         setAccessRequests([]);
@@ -250,7 +295,6 @@ function RegistrarWorkspace() {
     const unsubscribe = onAuthStateChanged(auth, (nextUser) => {
       void evaluateUserAccess(nextUser);
     });
-
     return unsubscribe;
   }, [evaluateUserAccess]);
 
@@ -266,6 +310,57 @@ function RegistrarWorkspace() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [accessState]);
 
+  const students = useMemo(
+    () => allStudents.filter((s) => !s.isDeleted),
+    [allStudents]
+  );
+
+  const deletedStudents = useMemo(
+    () => allStudents.filter((s) => Boolean(s.isDeleted)),
+    [allStudents]
+  );
+
+  const workspaceStudent = useMemo(
+    () => students.find((s) => s.id === workspaceStudentId) || null,
+    [students, workspaceStudentId]
+  );
+
+  const selectedStudent = useMemo(
+    () => students.find((s) => s.id === selectedStudentId) || students[0] || null,
+    [students, selectedStudentId]
+  );
+
+  const existingLrns = useMemo(() => new Set(allStudents.map((s) => s.id)), [allStudents]);
+  const existingSections = useMemo(
+    () => Array.from(new Set(students.map((s) => s.sectionAttended).filter(Boolean))).sort(),
+    [students]
+  );
+  const existingSchoolYears = useMemo(() => {
+    const list = Array.from(new Set(students.map((s) => s.lastSchoolYear).filter(Boolean)))
+      .sort()
+      .reverse();
+    if (preferences.defaultSchoolYear && !list.includes(preferences.defaultSchoolYear)) {
+      return [preferences.defaultSchoolYear, ...list];
+    }
+    return list;
+  }, [students, preferences.defaultSchoolYear]);
+
+  const navigateTo = (view: NavView) => {
+    setShowReports(false);
+    setActiveView(view);
+    setMobileMenuOpen(false);
+    if (view === 'audit') {
+      void refreshAuditLogs();
+    }
+  };
+
+  const openLearnerWorkspace = (student: StudentRecord) => {
+    setSelectedStudentId(student.id);
+    setWorkspaceStudentId(student.id);
+    setShowReports(false);
+    setActiveView('records');
+  };
+
   const handleSignIn = async () => {
     setSigningIn(true);
     setAuthError(null);
@@ -273,9 +368,7 @@ function RegistrarWorkspace() {
       await signInWithPopup(auth, googleProvider);
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Sign-in failed.';
-      if (!msg.includes('popup-closed-by-user')) {
-        setAuthError(msg);
-      }
+      if (!msg.includes('popup-closed-by-user')) setAuthError(msg);
     } finally {
       setSigningIn(false);
     }
@@ -287,19 +380,14 @@ function RegistrarWorkspace() {
     try {
       await signInWithEmailAndPassword(auth, email.trim(), password);
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Email sign-in failed.';
-      setAuthError(msg);
+      setAuthError(err instanceof Error ? err.message : 'Email sign-in failed.');
       throw err;
     } finally {
       setSigningIn(false);
     }
   };
 
-  const handleEmailRegister = async (
-    displayName: string,
-    email: string,
-    password: string
-  ) => {
+  const handleEmailRegister = async (displayName: string, email: string, password: string) => {
     setSigningIn(true);
     setAuthError(null);
     try {
@@ -310,8 +398,7 @@ function RegistrarWorkspace() {
       await sendEmailVerification(cred.user).catch(() => {});
       await evaluateUserAccess(cred.user);
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Account creation failed.';
-      setAuthError(msg);
+      setAuthError(err instanceof Error ? err.message : 'Account creation failed.');
       throw err;
     } finally {
       setSigningIn(false);
@@ -337,6 +424,8 @@ function RegistrarWorkspace() {
   const handleSignOut = async () => {
     await signOut(auth);
     setActiveView('records');
+    setWorkspaceStudentId(null);
+    setShowReports(false);
   };
 
   const handleRequestAccess = async () => {
@@ -344,29 +433,13 @@ function RegistrarWorkspace() {
     setAuthError(null);
     try {
       await submitAccessRequest();
-      if (user) {
-        const req = await fetchMyAccessRequest(user.uid);
-        setMyAccessRequest(req);
-      }
+      if (user) setMyAccessRequest(await fetchMyAccessRequest(user.uid));
     } catch (err) {
       setAuthError(parseFirestoreErrorMessage(err));
     } finally {
       setRequestSubmitting(false);
     }
   };
-
-  const existingLrns = useMemo(() => new Set(students.map((s) => s.id)), [students]);
-  const existingSections = useMemo(
-    () => Array.from(new Set(students.map((s) => s.sectionAttended).filter(Boolean))).sort(),
-    [students]
-  );
-  const existingSchoolYears = useMemo(() => {
-    const list = Array.from(new Set(students.map((s) => s.lastSchoolYear).filter(Boolean))).sort().reverse();
-    if (preferences.defaultSchoolYear && !list.includes(preferences.defaultSchoolYear)) {
-      return [preferences.defaultSchoolYear, ...list];
-    }
-    return list;
-  }, [students, preferences.defaultSchoolYear]);
 
   const handleUpdatePreferences = useCallback(
     (nextPrefs: AppPreferences) => {
@@ -397,7 +470,8 @@ function RegistrarWorkspace() {
         await updateStudentRecord(originalDocId, input);
         showToast(`Updated record for ${input.lastName.toUpperCase()}, ${input.firstName}.`);
       } else {
-        await createStudentRecord(input);
+        const newId = await createStudentRecord(input);
+        setSelectedStudentId(newId);
         showToast(`Added record for ${input.lastName.toUpperCase()}, ${input.firstName}.`);
       }
       await loadWorkspaceData(accessState);
@@ -408,22 +482,80 @@ function RegistrarWorkspace() {
     }
   };
 
-  const handleDeleteOne = async (record: StudentRecord) => {
+  const handleSoftDeleteOne = async (record: StudentRecord) => {
     try {
-      await deleteStudentRecord(record.id);
-      setStudents((prev) => prev.filter((s) => s.id !== record.id));
-      showToast(`Deleted record for ${record.lastName.toUpperCase()}, ${record.firstName}.`);
+      await softDeleteStudentRecord(record.id, formatFullName(record));
+      setAllStudents((prev) =>
+        prev.map((s) =>
+          s.id === record.id
+            ? {
+                ...s,
+                isDeleted: true,
+                deletedAt: { seconds: Math.floor(Date.now() / 1000), nanoseconds: 0 },
+                deletedByName: user?.displayName || user?.email || 'Registrar',
+              }
+            : s
+        )
+      );
+      if (workspaceStudentId === record.id) setWorkspaceStudentId(null);
+      if (quickViewRecord?.id === record.id) setQuickViewRecord(null);
+      showToast(`Moved ${formatFullName(record)} to Soft-Deleted Records (Audit Log).`);
+      void refreshAuditLogs();
     } catch (err) {
       showToast(parseFirestoreErrorMessage(err), 'error');
     }
   };
 
-  const handleDeleteBatch = async (ids: string[]) => {
+  const handleSoftDeleteBatch = async (ids: string[]) => {
     try {
-      const count = await deleteStudentsBatch(ids);
+      const targets = ids
+        .map((id) => students.find((s) => s.id === id))
+        .filter((s): s is StudentRecord => Boolean(s))
+        .map((s) => ({ id: s.id, label: formatFullName(s) }));
+      const count = await softDeleteStudentsBatch(targets);
       const idSet = new Set(ids);
-      setStudents((prev) => prev.filter((s) => !idSet.has(s.id)));
-      showToast(`Deleted ${count} student record${count === 1 ? '' : 's'}.`);
+      setAllStudents((prev) =>
+        prev.map((s) =>
+          idSet.has(s.id)
+            ? {
+                ...s,
+                isDeleted: true,
+                deletedAt: { seconds: Math.floor(Date.now() / 1000), nanoseconds: 0 },
+                deletedByName: user?.displayName || user?.email || 'Registrar',
+              }
+            : s
+        )
+      );
+      showToast(`Moved ${count} record${count === 1 ? '' : 's'} to Soft-Deleted Records.`);
+      void refreshAuditLogs();
+    } catch (err) {
+      showToast(parseFirestoreErrorMessage(err), 'error');
+    }
+  };
+
+  const handleRestoreStudent = async (record: StudentRecord) => {
+    try {
+      await restoreStudentRecord(record.id, formatFullName(record));
+      setAllStudents((prev) =>
+        prev.map((s) =>
+          s.id === record.id
+            ? { ...s, isDeleted: false, deletedAt: null, deletedBy: '', deletedByName: '' }
+            : s
+        )
+      );
+      showToast(`Restored ${formatFullName(record)} back to Student Records.`);
+      void refreshAuditLogs();
+    } catch (err) {
+      showToast(parseFirestoreErrorMessage(err), 'error');
+    }
+  };
+
+  const handlePurgeStudent = async (record: StudentRecord) => {
+    try {
+      await purgeStudentRecord(record.id, formatFullName(record));
+      setAllStudents((prev) => prev.filter((s) => s.id !== record.id));
+      showToast(`Permanently purged ${formatFullName(record)}.`);
+      void refreshAuditLogs();
     } catch (err) {
       showToast(parseFirestoreErrorMessage(err), 'error');
     }
@@ -437,7 +569,7 @@ function RegistrarWorkspace() {
       filteredList: null,
       filterLabel: '',
     });
-    setActiveView('reports');
+    setShowReports(true);
   };
 
   const handlePrintFiltered = (filtered: StudentRecord[], filterLabel: string) => {
@@ -448,7 +580,7 @@ function RegistrarWorkspace() {
       filteredList: filtered,
       filterLabel,
     });
-    setActiveView('reports');
+    setShowReports(true);
   };
 
   const handleSaveSchoolConfig = async (config: SchoolConfig) => {
@@ -457,6 +589,7 @@ function RegistrarWorkspace() {
       setSchoolConfig(config);
       setCachedSchoolLogo(config.logoUrl || '');
       showToast('School profile and report signatories saved.');
+      void refreshAuditLogs();
     } catch (err) {
       showToast(parseFirestoreErrorMessage(err), 'error');
       throw err;
@@ -509,9 +642,9 @@ function RegistrarWorkspace() {
 
   if (!authReady || (user && accessState === 'checking')) {
     return (
-      <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center gap-4">
-        <SchoolSeal size="lg" logoUrl={schoolConfig.logoUrl} />
-        <p className="text-sm text-slate-600 font-medium">Loading Tinawagan NHS Records...</p>
+      <div className="min-h-screen bg-[#0c141e] flex flex-col items-center justify-center gap-4">
+        <SchoolSeal size="lg" logoUrl={schoolConfig.logoUrl} className="ring-2 ring-cyan-500/30" />
+        <p className="text-sm text-slate-300 font-medium">Loading Tinawagan NHS Records...</p>
       </div>
     );
   }
@@ -576,47 +709,55 @@ function RegistrarWorkspace() {
   const isAdmin = accessState === 'admin';
   const pendingCount = accessRequests.filter((r) => r.status === 'pending').length;
 
-  const currentTitle =
-    NAV_ITEMS.find((item) => item.id === activeView)?.label || 'Records Directory';
+  const headerTitle = showReports
+    ? 'Official Print & Export'
+    : activeView === 'records' && workspaceStudent
+    ? 'Student Permanent Record Workspace'
+    : NAV_ITEMS.find((item) => item.id === activeView)?.label || 'Student Permanent Record Workspace';
 
   return (
-    <div className="min-h-screen bg-[#f4f6f5] flex">
-      {/* Desktop Institutional Emerald Sidebar */}
-      <aside className="no-print hidden lg:flex lg:flex-col w-64 shrink-0 bg-school-950 text-white sticky top-0 h-screen border-r border-school-900">
-        <div className="p-5 border-b border-white/10 flex items-center gap-3">
-          <SchoolSeal size="md" logoUrl={schoolConfig.logoUrl} className="ring-2 ring-gold-500/40" />
+    <div className="min-h-screen bg-[#0c141e] text-slate-100 flex">
+      {/* Desktop Deep Slate-Navy Sidebar (6-item architecture matching mockup) */}
+      <aside className="no-print hidden lg:flex lg:flex-col w-64 shrink-0 bg-[#101b27] text-slate-200 sticky top-0 h-screen border-r border-[#1f3042]">
+        <div className="p-5 border-b border-[#1f3042] flex items-center gap-3">
+          <SchoolSeal size="md" logoUrl={schoolConfig.logoUrl} className="ring-1 ring-cyan-400/35" />
           <div className="min-w-0">
-            <p className="font-display text-sm font-semibold text-white leading-tight truncate">
-              Tinawagan NHS
+            <p className="font-display text-sm font-bold text-white leading-tight truncate">
+              Student Permanent
             </p>
-            <p className="text-[11px] text-gold-300 font-mono tabular-nums truncate mt-0.5">
-              ID {schoolConfig.schoolId || '302029'} · Registrar
+            <p className="text-[11px] text-cyan-400/90 font-mono tabular-nums truncate mt-0.5">
+              TNHS · ID {schoolConfig.schoolId || '302029'}
             </p>
           </div>
         </div>
 
-        <nav className="flex-1 p-3.5 space-y-1">
+        <nav className="flex-1 p-3 space-y-1">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
-            const active = activeView === item.id;
+            const active = !showReports && activeView === item.id;
             return (
               <button
                 key={item.id}
                 type="button"
-                onClick={() => setActiveView(item.id)}
-                className={`w-full flex items-center justify-between gap-2.5 px-3 py-2.5 text-sm font-medium rounded-lg transition-colors cursor-pointer whitespace-nowrap ${
+                onClick={() => navigateTo(item.id)}
+                className={`w-full flex items-center justify-between gap-2.5 px-3 py-2.5 text-[13px] font-medium rounded-lg transition-colors cursor-pointer whitespace-nowrap ${
                   active
-                    ? 'bg-white/12 text-white ring-1 ring-gold-500/35'
-                    : 'text-slate-300 hover:bg-white/6 hover:text-white'
+                    ? 'bg-[#1f3348] text-white border border-cyan-500/30 shadow-xs'
+                    : 'text-slate-400 border border-transparent hover:bg-[#162434] hover:text-slate-100'
                 }`}
               >
                 <span className="inline-flex items-center gap-2.5">
-                  <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-gold-300' : 'text-slate-400'}`} />
+                  <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-cyan-400' : 'text-slate-500'}`} />
                   {item.label}
                 </span>
                 {item.id === 'settings' && isAdmin && pendingCount > 0 && (
-                  <span className="text-[11px] font-mono font-semibold text-school-950 bg-gold-300 px-1.5 py-0.5 rounded tabular-nums">
+                  <span className="text-[10px] font-mono font-bold text-slate-950 bg-amber-400 px-1.5 py-0.5 rounded tabular-nums">
                     {pendingCount}
+                  </span>
+                )}
+                {item.id === 'audit' && deletedStudents.length > 0 && (
+                  <span className="text-[10px] font-mono font-semibold text-rose-300 bg-rose-500/20 px-1.5 py-0.5 rounded tabular-nums">
+                    {deletedStudents.length}
                   </span>
                 )}
               </button>
@@ -624,13 +765,13 @@ function RegistrarWorkspace() {
           })}
         </nav>
 
-        <div className="p-4 border-t border-white/10 space-y-3 bg-black/15">
+        <div className="p-4 border-t border-[#1f3042] space-y-3 bg-[#0c151f]">
           <div className="text-xs min-w-0">
             <p className="font-semibold text-white truncate">
               {user.displayName || 'Registrar'}
             </p>
-            <p className="text-slate-300 truncate">{user.email}</p>
-            <p className="text-[11px] text-gold-300 font-medium mt-0.5">
+            <p className="text-slate-400 truncate">{user.email}</p>
+            <p className="text-[11px] text-cyan-400/90 font-medium mt-0.5">
               {isAdmin ? 'Head Registrar (Admin)' : 'Authorized Staff'}
             </p>
           </div>
@@ -639,7 +780,7 @@ function RegistrarWorkspace() {
             <button
               type="button"
               onClick={handleSignOut}
-              className="w-full inline-flex items-center justify-center gap-2 px-3 py-1.5 text-xs font-medium text-slate-200 bg-white/8 border border-white/15 rounded-md hover:bg-white/15 transition-colors cursor-pointer"
+              className="w-full inline-flex items-center justify-center gap-2 px-3 py-1.5 text-xs font-medium text-slate-300 bg-[#162434] border border-[#263a4f] rounded-md hover:bg-[#1e3147] hover:text-white transition-colors cursor-pointer"
             >
               <LogOut className="w-3.5 h-3.5" />
               Sign Out
@@ -651,17 +792,17 @@ function RegistrarWorkspace() {
       {/* Mobile Drawer */}
       {mobileMenuOpen && (
         <div className="no-print fixed inset-0 z-50 lg:hidden flex">
-          <div className="fixed inset-0 bg-slate-900/50" onClick={() => setMobileMenuOpen(false)} />
-          <div className="relative z-10 w-64 max-w-[80vw] bg-school-950 text-white h-full flex flex-col border-r border-school-900 shadow-xl">
-            <div className="p-4 border-b border-white/10 flex items-center justify-between">
+          <div className="fixed inset-0 bg-black/70" onClick={() => setMobileMenuOpen(false)} />
+          <div className="relative z-10 w-64 max-w-[82vw] bg-[#101b27] text-slate-100 h-full flex flex-col border-r border-[#1f3042] shadow-2xl">
+            <div className="p-4 border-b border-[#1f3042] flex items-center justify-between">
               <div className="flex items-center gap-2.5">
-                <SchoolSeal size="sm" logoUrl={schoolConfig.logoUrl} className="ring-1 ring-gold-500/40" />
-                <span className="font-display text-sm font-semibold text-white">Tinawagan NHS</span>
+                <SchoolSeal size="sm" logoUrl={schoolConfig.logoUrl} className="ring-1 ring-cyan-400/35" />
+                <span className="font-display text-sm font-bold text-white">Tinawagan NHS</span>
               </div>
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen(false)}
-                className="p-1.5 text-slate-300 hover:text-white rounded"
+                className="p-1.5 text-slate-400 hover:text-white rounded cursor-pointer"
                 aria-label="Close navigation"
               >
                 <X className="w-5 h-5" />
@@ -670,33 +811,30 @@ function RegistrarWorkspace() {
             <nav className="flex-1 p-3 space-y-1">
               {NAV_ITEMS.map((item) => {
                 const Icon = item.icon;
-                const active = activeView === item.id;
+                const active = !showReports && activeView === item.id;
                 return (
                   <button
                     key={item.id}
                     type="button"
-                    onClick={() => {
-                      setActiveView(item.id);
-                      setMobileMenuOpen(false);
-                    }}
+                    onClick={() => navigateTo(item.id)}
                     className={`w-full flex items-center gap-2.5 px-3 py-2.5 text-sm font-medium rounded-lg cursor-pointer ${
                       active
-                        ? 'bg-white/12 text-white ring-1 ring-gold-500/35'
-                        : 'text-slate-300 hover:bg-white/6 hover:text-white'
+                        ? 'bg-[#1f3348] text-white border border-cyan-500/30'
+                        : 'text-slate-400 hover:bg-[#162434] hover:text-white'
                     }`}
                   >
-                    <Icon className={`w-4 h-4 ${active ? 'text-gold-300' : 'text-slate-400'}`} />
+                    <Icon className={`w-4 h-4 ${active ? 'text-cyan-400' : 'text-slate-500'}`} />
                     {item.label}
                   </button>
                 );
               })}
             </nav>
-            <div className="p-4 border-t border-white/10">
+            <div className="p-4 border-t border-[#1f3042]">
               <p className="text-xs font-medium text-white truncate">{user.email}</p>
               <button
                 type="button"
                 onClick={handleSignOut}
-                className="mt-3 w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium text-slate-200 border border-white/20 rounded-md hover:bg-white/10 cursor-pointer"
+                className="mt-3 w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium text-slate-200 border border-[#2a4057] rounded-md hover:bg-[#162434] cursor-pointer"
               >
                 <LogOut className="w-3.5 h-3.5" />
                 Sign Out
@@ -707,40 +845,43 @@ function RegistrarWorkspace() {
       )}
 
       {/* Main Content Area */}
-      <div className="flex-1 min-w-0 flex flex-col">
+      <div className="flex-1 min-w-0 flex flex-col bg-[#0e1722]">
         {/* Top Bar */}
-        <header className="no-print sticky top-0 z-30 bg-white border-b border-slate-200 px-4 sm:px-6 lg:px-8 py-3.5 flex items-center justify-between gap-4">
+        <header className="no-print sticky top-0 z-30 bg-[#101b27]/95 backdrop-blur border-b border-[#1f3042] px-4 sm:px-6 lg:px-8 py-3.5 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
-              className="lg:hidden p-2 -ml-2 text-slate-600 hover:text-slate-900 rounded-md hover:bg-slate-100 cursor-pointer"
+              className="lg:hidden p-2 -ml-2 text-slate-300 hover:text-white rounded-md hover:bg-[#1a2b3d] cursor-pointer"
               aria-label="Open menu"
             >
               <Menu className="w-5 h-5" />
             </button>
-            <div className="min-w-0">
-              <p className="text-xs text-slate-500 hidden sm:block truncate">
-                {schoolConfig.schoolName} / <span className="text-slate-800 font-medium">{currentTitle}</span>
-              </p>
-              <h1 className="font-display text-lg font-semibold text-slate-900 sm:hidden truncate">
-                {currentTitle}
-              </h1>
-            </div>
+            <h1 className="font-display text-base sm:text-lg font-semibold text-white tracking-tight truncate">
+              {headerTitle}
+            </h1>
           </div>
 
-          <div className="flex items-center gap-2.5 shrink-0">
+          <div className="flex items-center gap-2 shrink-0">
+            {showReports && (
+              <button
+                type="button"
+                onClick={() => setShowReports(false)}
+                className="px-3 py-1.5 text-xs font-medium text-slate-200 bg-[#182738] border border-[#2b4056] rounded-md hover:bg-[#21354b] cursor-pointer whitespace-nowrap"
+              >
+                Back to Workspace
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setQuickSearchOpen(true)}
-              className="inline-flex items-center gap-2 px-3 py-2 text-xs font-medium text-slate-600 bg-slate-50 border border-slate-300 rounded-md hover:bg-white hover:text-slate-900 hover:border-slate-400 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-2 px-3 py-1.5 text-xs font-medium text-slate-300 bg-[#162434] border border-[#273a4f] rounded-md hover:bg-[#1c2e42] hover:text-white transition-colors cursor-pointer whitespace-nowrap shrink-0"
               title="Quick search learners (Ctrl+K)"
               aria-label="Search student records"
             >
-              <Search className="w-3.5 h-3.5 text-school-900" />
+              <Search className="w-3.5 h-3.5 text-cyan-400" />
               <span className="hidden md:inline">Search Student...</span>
-              <span className="md:hidden">Search</span>
-              <kbd className="hidden lg:inline-block px-1.5 py-0.5 text-[10px] font-mono text-slate-500 bg-white border border-slate-200 rounded">
+              <kbd className="hidden lg:inline-block px-1.5 py-0.5 text-[10px] font-mono text-slate-400 bg-[#0e1722] border border-[#25374a] rounded">
                 Ctrl+K
               </kbd>
             </button>
@@ -748,77 +889,27 @@ function RegistrarWorkspace() {
               type="button"
               onClick={() => loadWorkspaceData(accessState)}
               disabled={dataLoading}
-              className="p-2 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-md transition-colors disabled:opacity-40 cursor-pointer"
+              className="p-2 text-slate-400 hover:text-white hover:bg-[#1a2b3d] rounded-md transition-colors disabled:opacity-40 cursor-pointer"
               title="Refresh database"
               aria-label="Refresh database"
             >
               <RefreshCw className={`w-4 h-4 ${dataLoading ? 'animate-spin' : ''}`} />
             </button>
-            <button
-              type="button"
-              onClick={() => setActiveView('settings')}
-              className={`p-2 rounded-md transition-colors cursor-pointer ${
-                activeView === 'settings'
-                  ? 'text-school-900 bg-school-50'
-                  : 'text-slate-500 hover:text-slate-900 hover:bg-slate-100'
-              }`}
-              title="Settings"
-              aria-label="Settings"
-            >
-              <Settings className="w-4 h-4" />
-            </button>
             <PWAInstallButton variant="header" />
-            {activeView !== 'import' && (
-              <button
-                type="button"
-                onClick={() => setActiveView('import')}
-                className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 transition-colors cursor-pointer whitespace-nowrap shrink-0"
-              >
-                <Upload className="w-3.5 h-3.5" />
-                Import Files
-              </button>
-            )}
             <button
               type="button"
               onClick={handleOpenAdd}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-school-900 rounded-md hover:bg-school-800 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              className="action-btn-teal inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white rounded-md cursor-pointer whitespace-nowrap shrink-0"
             >
               <Plus className="w-3.5 h-3.5" />
-              Add Student
+              <span className="hidden sm:inline">Add Record</span>
             </button>
           </div>
         </header>
 
         {/* Active View */}
         <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1440px] w-full mx-auto">
-          {activeView === 'records' && (
-            <RecordsView
-              key={`${preferences.defaultPageSize}-${preferences.compactTable}`}
-              students={students}
-              schoolConfig={schoolConfig}
-              preferences={preferences}
-              loading={dataLoading}
-              externalSearch={directorySearch}
-              onAddNew={handleOpenAdd}
-              onEdit={handleOpenEdit}
-              onDeleteOne={handleDeleteOne}
-              onDeleteBatch={handleDeleteBatch}
-              onPrintSingle={handlePrintSingle}
-              onPrintFiltered={handlePrintFiltered}
-              onGoToImport={() => setActiveView('import')}
-            />
-          )}
-
-          {activeView === 'import' && (
-            <ImportView
-              existingLrns={existingLrns}
-              importLogs={importLogs}
-              preferences={preferences}
-              onImportComplete={() => loadWorkspaceData(accessState)}
-            />
-          )}
-
-          {activeView === 'reports' && (
+          {showReports ? (
             <ReportsView
               key={reportContext.key}
               students={students}
@@ -828,9 +919,114 @@ function RegistrarWorkspace() {
               initialFilteredList={reportContext.filteredList}
               initialFilterLabel={reportContext.filterLabel}
             />
-          )}
-
-          {activeView === 'settings' && (
+          ) : activeView === 'dashboard' ? (
+            <DashboardView
+              students={students}
+              deletedCount={deletedStudents.length}
+              auditLogs={auditLogs}
+              schoolConfig={schoolConfig}
+              activeGrade={chartGrade}
+              activeSchoolYear={chartSchoolYear}
+              activeStatus={chartStatus}
+              onToggleGrade={(g) => setChartGrade((prev) => (prev === g ? 'all' : g))}
+              onToggleSchoolYear={(sy) => setChartSchoolYear((prev) => (prev === sy ? 'all' : sy))}
+              onToggleStatus={(st) => setChartStatus((prev) => (prev === st && st !== 'all' ? 'all' : st))}
+              onOpenRecords={() => navigateTo('records')}
+              onOpenAddStudent={handleOpenAdd}
+              onOpenDocuments={() => {
+                setDocumentsSubTab('import');
+                navigateTo('documents');
+              }}
+              onOpenAuditLog={() => navigateTo('audit')}
+              onOpenReports={() => {
+                setReportContext({
+                  key: Date.now(),
+                  mode: 'masterlist',
+                  student: null,
+                  filteredList: students,
+                  filterLabel: 'All Permanent Records',
+                });
+                setShowReports(true);
+              }}
+            />
+          ) : activeView === 'records' ? (
+            workspaceStudent ? (
+              <StudentWorkspaceView
+                student={workspaceStudent}
+                allStudents={students}
+                defaultSchoolYear={preferences.defaultSchoolYear}
+                onSelectStudent={(s) => {
+                  setWorkspaceStudentId(s.id);
+                  setSelectedStudentId(s.id);
+                }}
+                onBackToDirectory={() => setWorkspaceStudentId(null)}
+                onAddRecord={handleOpenAdd}
+                onEditStudent={handleOpenEdit}
+                onSoftDeleteStudent={(s) => setSoftDeleteTarget(s)}
+                onPrintStudent={handlePrintSingle}
+                onOpenDocumentsTab={(s) => {
+                  setSelectedStudentId(s.id);
+                  setDocumentsSubTab('vault');
+                  navigateTo('documents');
+                }}
+                onNotify={notifyTyped}
+                onAuditChanged={() => void refreshAuditLogs()}
+              />
+            ) : (
+              <RecordsView
+                key={`${preferences.defaultPageSize}-${preferences.compactTable}`}
+                students={students}
+                schoolConfig={schoolConfig}
+                preferences={preferences}
+                loading={dataLoading}
+                externalSearch={directorySearch}
+                onAddNew={handleOpenAdd}
+                onOpenWorkspace={openLearnerWorkspace}
+                onEdit={handleOpenEdit}
+                onDeleteOne={handleSoftDeleteOne}
+                onDeleteBatch={handleSoftDeleteBatch}
+                onPrintSingle={handlePrintSingle}
+                onPrintFiltered={handlePrintFiltered}
+                onGoToImport={() => {
+                  setDocumentsSubTab('import');
+                  navigateTo('documents');
+                }}
+              />
+            )
+          ) : activeView === 'transcripts' ? (
+            <TranscriptsView
+              students={students}
+              selectedStudent={selectedStudent}
+              defaultSchoolYear={preferences.defaultSchoolYear}
+              onSelectStudent={(s) => setSelectedStudentId(s.id)}
+              onPrintStudent={handlePrintSingle}
+              onNotify={notifyTyped}
+              onAuditChanged={() => void refreshAuditLogs()}
+            />
+          ) : activeView === 'documents' ? (
+            <DocumentsView
+              students={students}
+              selectedStudent={selectedStudent}
+              existingLrns={existingLrns}
+              importLogs={importLogs}
+              preferences={preferences}
+              initialSubTab={documentsSubTab}
+              onSelectStudent={(s) => setSelectedStudentId(s.id)}
+              onImportComplete={() => loadWorkspaceData(accessState)}
+              onNotify={notifyTyped}
+              onAuditChanged={() => void refreshAuditLogs()}
+            />
+          ) : activeView === 'audit' ? (
+            <AuditLogView
+              auditLogs={auditLogs}
+              deletedStudents={deletedStudents}
+              isAdmin={isAdmin}
+              loadingLogs={logsLoading}
+              onRefreshLogs={() => void refreshAuditLogs()}
+              onRestoreStudent={handleRestoreStudent}
+              onPurgeStudent={handlePurgeStudent}
+            />
+          ) : (
             <SettingsView
               schoolConfig={schoolConfig}
               preferences={preferences}
@@ -868,16 +1064,17 @@ function RegistrarWorkspace() {
         initialQuery={directorySearch?.query || ''}
         initialField={directorySearch?.field || 'all'}
         onClose={() => setQuickSearchOpen(false)}
-        onViewDossier={(student) => setQuickViewRecord(student)}
+        onViewDossier={(student) => openLearnerWorkspace(student)}
         onEdit={handleOpenEdit}
         onPrint={handlePrintSingle}
         onApplyToDirectory={(query, field) => {
           setDirectorySearch({ key: Date.now(), query, field });
-          setActiveView('records');
+          setWorkspaceStudentId(null);
+          navigateTo('records');
         }}
       />
 
-      {/* Quick Search Student Dossier Drawer */}
+      {/* Optional Quick Drawer */}
       <StudentDetailDrawer
         record={quickViewRecord}
         schoolName={schoolConfig.schoolName}
@@ -886,47 +1083,46 @@ function RegistrarWorkspace() {
         onClose={() => setQuickViewRecord(null)}
         onEdit={handleOpenEdit}
         onPrint={handlePrintSingle}
-        onDelete={(rec) => setQuickDeleteRecord(rec)}
+        onDelete={(rec) => setSoftDeleteTarget(rec)}
       />
 
-      {/* Delete Confirmation Modal (from Quick Search) */}
-      {quickDeleteRecord && (
-        <div className="no-print fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-          <div className="bg-white border border-slate-200 rounded-lg max-w-md w-full p-6 shadow-xl">
-            <h3 className="font-display text-lg font-semibold text-slate-900 mb-2">
-              Delete permanent record?
+      {/* Soft Delete Confirmation Modal */}
+      {softDeleteTarget && (
+        <div className="no-print fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
+          <div className="workspace-card rounded-xl max-w-md w-full p-6 shadow-2xl">
+            <h3 className="font-display text-lg font-semibold text-white mb-2">
+              Move record to Soft-Deleted?
             </h3>
-            <p className="text-sm text-slate-600 leading-relaxed mb-6">
-              This will permanently remove{' '}
-              <span className="font-semibold text-slate-900">
-                {quickDeleteRecord.lastName.toUpperCase()}, {quickDeleteRecord.firstName}
+            <p className="text-sm text-slate-300 leading-relaxed mb-6">
+              <span className="font-semibold text-white">
+                {formatFullName(softDeleteTarget)}
               </span>{' '}
-              (<span className="font-mono text-xs">{quickDeleteRecord.lrn}</span>) from the database. This action cannot be undone.
+              (<span className="font-mono text-xs text-cyan-300">{softDeleteTarget.lrn}</span>) will be removed from the active directory and recorded in the immutable Audit Log. You can restore it anytime.
             </p>
             <div className="flex justify-end gap-2">
               <button
                 type="button"
-                onClick={() => setQuickDeleteRecord(null)}
-                disabled={quickDeleting}
-                className="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 cursor-pointer"
+                onClick={() => setSoftDeleteTarget(null)}
+                disabled={deletingBusy}
+                className="px-4 py-2 text-xs font-medium text-slate-300 bg-navy-800 border border-navy-600 rounded-md hover:text-white cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 type="button"
                 onClick={async () => {
-                  setQuickDeleting(true);
+                  setDeletingBusy(true);
                   try {
-                    await handleDeleteOne(quickDeleteRecord);
-                    setQuickDeleteRecord(null);
+                    await handleSoftDeleteOne(softDeleteTarget);
+                    setSoftDeleteTarget(null);
                   } finally {
-                    setQuickDeleting(false);
+                    setDeletingBusy(false);
                   }
                 }}
-                disabled={quickDeleting}
-                className="px-4 py-2 text-sm font-semibold text-white bg-red-700 rounded-md hover:bg-red-800 disabled:opacity-60 cursor-pointer"
+                disabled={deletingBusy}
+                className="action-btn-crimson px-4 py-2 text-xs font-semibold text-white rounded-md disabled:opacity-60 cursor-pointer"
               >
-                {quickDeleting ? 'Deleting...' : 'Delete Record'}
+                {deletingBusy ? 'Removing…' : 'Soft Delete Record'}
               </button>
             </div>
           </div>
@@ -940,17 +1136,19 @@ function RegistrarWorkspace() {
       {toast && (
         <div
           role="status"
-          className={`no-print fixed bottom-5 right-5 z-50 max-w-sm px-4 py-3 rounded-md border shadow-lg text-sm font-medium flex items-center justify-between gap-3 ${
+          className={`no-print fixed bottom-5 right-5 z-50 max-w-sm px-4 py-3 rounded-lg border shadow-2xl text-xs font-medium flex items-center justify-between gap-3 ${
             toast.tone === 'error'
-              ? 'bg-red-50 border-red-200 text-red-900'
-              : 'bg-school-900 border-school-950 text-white'
+              ? 'bg-rose-950/95 border-rose-500/40 text-rose-100'
+              : toast.tone === 'info'
+              ? 'bg-[#162434] border-cyan-500/40 text-slate-100'
+              : 'bg-[#122a2a] border-emerald-500/40 text-emerald-100'
           }`}
         >
           <span>{toast.text}</span>
           <button
             type="button"
             onClick={() => setToast(null)}
-            className="opacity-80 hover:opacity-100 cursor-pointer shrink-0"
+            className="opacity-75 hover:opacity-100 cursor-pointer shrink-0"
             aria-label="Dismiss notification"
           >
             <X className="w-4 h-4" />

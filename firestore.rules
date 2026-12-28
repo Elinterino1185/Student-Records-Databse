@@ -47,9 +47,20 @@ service cloud.firestore {
       return isAdmin() || isStaff();
     }
 
+    function studentExists(studentId) {
+      return exists(/databases/$(database)/documents/students/$(studentId));
+    }
+
     // -------------------------------------------------------------------------
     // Entity Validation Blueprints (verbatim from firebase-blueprint.json)
     // -------------------------------------------------------------------------
+    function isValidOptionalSoftDelete(data) {
+      return (!('isDeleted' in data) || data.isDeleted is bool) &&
+        (!('deletedAt' in data) || data.deletedAt == null || data.deletedAt is timestamp) &&
+        (!('deletedBy' in data) || (data.deletedBy is string && data.deletedBy.size() <= 128)) &&
+        (!('deletedByName' in data) || (data.deletedByName is string && data.deletedByName.size() <= 120));
+    }
+
     function isValidStudentRecord(data) {
       return data.lrn is string && data.lrn.size() >= 1 && data.lrn.size() <= 32 && data.lrn.matches('^[a-zA-Z0-9\\-]+$') &&
         data.lastName is string && data.lastName.size() >= 1 && data.lastName.size() <= 100 &&
@@ -64,13 +75,14 @@ service cloud.firestore {
         data.remarks is string && data.remarks.size() <= 300 &&
         data.status in ['Enrolled', 'Completed', 'Graduated', 'Transferred Out', 'Dropped'] &&
         data.searchKey is string && data.searchKey.size() >= 1 && data.searchKey.size() <= 380 &&
+        isValidOptionalSoftDelete(data) &&
         data.ownerId is string && isValidId(data.ownerId) &&
         data.updatedBy is string && isValidId(data.updatedBy) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
 
-    function hasExactStudentKeys(data) {
+    function hasValidStudentKeys(data) {
       return data.keys().hasAll([
         'lrn', 'lastName', 'firstName', 'middleName', 'nameExtension',
         'dateOfBirth', 'sex', 'lastSchoolYear', 'gradeLevel', 'sectionAttended',
@@ -78,7 +90,81 @@ service cloud.firestore {
       ]) && data.keys().hasOnly([
         'lrn', 'lastName', 'firstName', 'middleName', 'nameExtension',
         'dateOfBirth', 'sex', 'lastSchoolYear', 'gradeLevel', 'sectionAttended',
-        'remarks', 'status', 'searchKey', 'ownerId', 'updatedBy', 'createdAt', 'updatedAt'
+        'remarks', 'status', 'searchKey', 'isDeleted', 'deletedAt', 'deletedBy', 'deletedByName',
+        'ownerId', 'updatedBy', 'createdAt', 'updatedAt'
+      ]);
+    }
+
+    function isValidGradeEntry(data) {
+      return data.courseCode is string && data.courseCode.size() >= 1 && data.courseCode.size() <= 24 &&
+        data.courseTitle is string && data.courseTitle.size() >= 1 && data.courseTitle.size() <= 140 &&
+        data.schoolYear is string && data.schoolYear.size() >= 1 && data.schoolYear.size() <= 20 &&
+        data.gradeLevel is string && data.gradeLevel.size() >= 1 && data.gradeLevel.size() <= 30 &&
+        data.credits is number && data.credits >= 0 && data.credits <= 20 &&
+        data.finalGrade is number && data.finalGrade >= 0 && data.finalGrade <= 100 &&
+        data.remarks in ['Passed', 'Excellent', 'Needs Improvement', 'Failed', 'Dropped'] &&
+        data.ownerId is string && isValidId(data.ownerId) &&
+        data.updatedBy is string && isValidId(data.updatedBy) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function hasExactGradeKeys(data) {
+      return data.keys().hasAll([
+        'courseCode', 'courseTitle', 'schoolYear', 'gradeLevel',
+        'credits', 'finalGrade', 'remarks', 'ownerId', 'updatedBy', 'createdAt', 'updatedAt'
+      ]) && data.keys().hasOnly([
+        'courseCode', 'courseTitle', 'schoolYear', 'gradeLevel',
+        'credits', 'finalGrade', 'remarks', 'ownerId', 'updatedBy', 'createdAt', 'updatedAt'
+      ]);
+    }
+
+    function isValidSupportingDoc(data) {
+      return data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 200 &&
+        data.fileSizeBytes is number && data.fileSizeBytes >= 0 && data.fileSizeBytes <= 52428800 &&
+        data.mimeType is string && data.mimeType.size() >= 1 && data.mimeType.size() <= 120 &&
+        data.category in ['Birth Certificate', 'Form 137', 'Transfer Credential', 'Report Card', 'Good Moral', 'Other'] &&
+        data.checksumSha256 is string && data.checksumSha256.size() == 64 && data.checksumSha256.matches('^[a-f0-9]{64}$') &&
+        data.version is string && data.version.size() >= 2 && data.version.size() <= 16 &&
+        data.versionNumber is number && data.versionNumber >= 1 && data.versionNumber <= 999 &&
+        data.notes is string && data.notes.size() <= 240 &&
+        data.ownerId is string && isValidId(data.ownerId) &&
+        data.uploadedByName is string && data.uploadedByName.size() >= 1 && data.uploadedByName.size() <= 120 &&
+        data.createdAt is timestamp;
+    }
+
+    function hasExactSupportingDocKeys(data) {
+      return data.keys().hasAll([
+        'fileName', 'fileSizeBytes', 'mimeType', 'category',
+        'checksumSha256', 'version', 'versionNumber', 'notes',
+        'ownerId', 'uploadedByName', 'createdAt'
+      ]) && data.keys().hasOnly([
+        'fileName', 'fileSizeBytes', 'mimeType', 'category',
+        'checksumSha256', 'version', 'versionNumber', 'notes',
+        'ownerId', 'uploadedByName', 'createdAt'
+      ]);
+    }
+
+    function isValidAuditLog(data) {
+      return data.action in [
+          'record_created', 'record_updated', 'record_soft_deleted', 'record_restored',
+          'record_purged', 'transcript_saved', 'transcript_deleted',
+          'document_uploaded', 'document_deleted', 'batch_import', 'config_updated'
+        ] &&
+        data.entityType in ['student', 'grade', 'document', 'import', 'config'] &&
+        data.entityId is string && data.entityId.size() >= 1 && data.entityId.size() <= 128 &&
+        data.entityLabel is string && data.entityLabel.size() >= 1 && data.entityLabel.size() <= 160 &&
+        data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 300 &&
+        data.actorId is string && isValidId(data.actorId) &&
+        data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 120 &&
+        data.createdAt is timestamp;
+    }
+
+    function hasExactAuditLogKeys(data) {
+      return data.keys().hasAll([
+        'action', 'entityType', 'entityId', 'entityLabel', 'summary', 'actorId', 'actorName', 'createdAt'
+      ]) && data.keys().hasOnly([
+        'action', 'entityType', 'entityId', 'entityLabel', 'summary', 'actorId', 'actorName', 'createdAt'
       ]);
     }
 
@@ -167,14 +253,14 @@ service cloud.firestore {
     // Collection Rules
     // -------------------------------------------------------------------------
 
-    // Permanent Scholastic Records
+    // Permanent Scholastic Records (supports soft delete + admin purge)
     match /students/{studentId} {
       allow get: if isVerified() && isValidId(studentId) && isAuthorizedRegistrar();
       allow list: if isVerified() && isAuthorizedRegistrar();
 
       allow create: if isVerified() &&
         isValidId(studentId) &&
-        hasExactStudentKeys(incoming()) &&
+        hasValidStudentKeys(incoming()) &&
         isValidStudentRecord(incoming()) &&
         incoming().ownerId == request.auth.uid &&
         incoming().updatedBy == request.auth.uid &&
@@ -184,26 +270,94 @@ service cloud.firestore {
 
       allow update: if isVerified() &&
         isValidId(studentId) &&
+        hasValidStudentKeys(incoming()) &&
         isValidStudentRecord(incoming()) &&
-        hasExactStudentKeys(incoming()) &&
         incoming().ownerId == existing().ownerId &&
         incoming().createdAt == existing().createdAt &&
         incoming().updatedBy == request.auth.uid &&
         incoming().updatedAt == request.time &&
-        (
-          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
-            'lrn', 'lastName', 'firstName', 'middleName', 'nameExtension',
-            'dateOfBirth', 'sex', 'lastSchoolYear', 'gradeLevel', 'sectionAttended',
-            'remarks', 'status', 'searchKey', 'updatedBy', 'updatedAt'
-          ])) ||
-          (isStaff() && incoming().diff(existing()).affectedKeys().hasOnly([
-            'lrn', 'lastName', 'firstName', 'middleName', 'nameExtension',
-            'dateOfBirth', 'sex', 'lastSchoolYear', 'gradeLevel', 'sectionAttended',
-            'remarks', 'status', 'searchKey', 'updatedBy', 'updatedAt'
-          ]))
-        );
+        isAuthorizedRegistrar() &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'lrn', 'lastName', 'firstName', 'middleName', 'nameExtension',
+          'dateOfBirth', 'sex', 'lastSchoolYear', 'gradeLevel', 'sectionAttended',
+          'remarks', 'status', 'searchKey', 'isDeleted', 'deletedAt', 'deletedBy', 'deletedByName',
+          'updatedBy', 'updatedAt'
+        ]);
 
-      allow delete: if isVerified() && isValidId(studentId) && isAuthorizedRegistrar();
+      allow delete: if isVerified() && isValidId(studentId) && isAdmin();
+
+      // Transcript & Grades Subcollection (Master Gate checks parent student exists)
+      match /grades/{gradeId} {
+        allow get: if isVerified() && isValidId(studentId) && isValidId(gradeId) && isAuthorizedRegistrar() && studentExists(studentId);
+        allow list: if isVerified() && isAuthorizedRegistrar() && studentExists(studentId);
+
+        allow create: if isVerified() &&
+          isValidId(studentId) &&
+          isValidId(gradeId) &&
+          studentExists(studentId) &&
+          hasExactGradeKeys(incoming()) &&
+          isValidGradeEntry(incoming()) &&
+          incoming().ownerId == request.auth.uid &&
+          incoming().updatedBy == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          isAuthorizedRegistrar();
+
+        allow update: if isVerified() &&
+          isValidId(studentId) &&
+          isValidId(gradeId) &&
+          studentExists(studentId) &&
+          hasExactGradeKeys(incoming()) &&
+          isValidGradeEntry(incoming()) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedBy == request.auth.uid &&
+          incoming().updatedAt == request.time &&
+          isAuthorizedRegistrar() &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'courseCode', 'courseTitle', 'schoolYear', 'gradeLevel',
+            'credits', 'finalGrade', 'remarks', 'updatedBy', 'updatedAt'
+          ]);
+
+        allow delete: if isVerified() && isValidId(studentId) && isValidId(gradeId) && isAuthorizedRegistrar() && studentExists(studentId);
+      }
+
+      // Supporting Documents Subcollection (SHA-256 metadata + version tracking)
+      match /documents/{docId} {
+        allow get: if isVerified() && isValidId(studentId) && isValidId(docId) && isAuthorizedRegistrar() && studentExists(studentId);
+        allow list: if isVerified() && isAuthorizedRegistrar() && studentExists(studentId);
+
+        allow create: if isVerified() &&
+          isValidId(studentId) &&
+          isValidId(docId) &&
+          studentExists(studentId) &&
+          hasExactSupportingDocKeys(incoming()) &&
+          isValidSupportingDoc(incoming()) &&
+          incoming().ownerId == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          isAuthorizedRegistrar();
+
+        allow update: if false;
+
+        allow delete: if isVerified() && isValidId(studentId) && isValidId(docId) && isAuthorizedRegistrar() && studentExists(studentId);
+      }
+    }
+
+    // Immutable Append-Only Audit Log
+    match /auditLogs/{logId} {
+      allow get: if isVerified() && isValidId(logId) && isAuthorizedRegistrar();
+      allow list: if isVerified() && isAuthorizedRegistrar();
+
+      allow create: if isVerified() &&
+        isValidId(logId) &&
+        hasExactAuditLogKeys(incoming()) &&
+        isValidAuditLog(incoming()) &&
+        incoming().actorId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        isAuthorizedRegistrar();
+
+      allow update: if false;
+      allow delete: if false;
     }
 
     // School Letterhead & Signatory Config

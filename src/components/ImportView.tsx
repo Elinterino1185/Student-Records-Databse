@@ -655,20 +655,20 @@ export function ImportView({
   return (
     <div className="space-y-6">
       {/* Header & Template Card */}
-      <div className="bg-white border border-slate-200 rounded-xl p-6">
+      <div className="bg-[#162434] border border-[#25374a] rounded-xl p-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-5">
           <div>
-            <h2 className="font-display text-lg font-semibold text-slate-900">
+            <h2 className="font-display text-lg font-semibold text-slate-100">
               Batch Upload Student Records
             </h2>
-            <p className="text-sm text-slate-600 mt-1">
+            <p className="text-sm text-slate-400 mt-1">
               Upload single files, entire folders, or drag-and-drop archives of PDFs, CSV, TSV, and Excel (.xlsx / .xls) files.
             </p>
           </div>
           <button
             type="button"
             onClick={downloadImportTemplate}
-            className="inline-flex items-center gap-2 px-3.5 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-2 px-3.5 py-2 text-sm font-medium text-slate-300 bg-[#162434] border border-[#2f455c] rounded-md hover:bg-[#111d2a] transition-colors cursor-pointer whitespace-nowrap shrink-0"
           >
             <Download className="w-4 h-4" />
             Download Template
@@ -687,8 +687,8 @@ export function ImportView({
             onClick={() => !parsing && fileInputRef.current?.click()}
             className={`border-2 border-dashed rounded-lg px-6 py-10 text-center cursor-pointer transition-colors ${
               dragActive
-                ? 'border-school-900 bg-school-50'
-                : 'border-slate-300 bg-slate-50/70 hover:border-school-700 hover:bg-slate-50'
+                ? 'border-school-900 bg-cyan-500/10'
+                : 'border-[#2f455c] bg-[#111d2a]/80 hover:border-school-700 hover:bg-[#111d2a]'
             }`}
           >
             <input
@@ -708,13 +708,13 @@ export function ImportView({
               {...folderInputProps}
             />
 
-            <Upload className={`w-8 h-8 text-school-900 mx-auto mb-3 ${parsing ? 'animate-bounce' : ''}`} />
-            <p className="text-sm font-semibold text-slate-900">
+            <Upload className={`w-8 h-8 text-cyan-300 mx-auto mb-3 ${parsing ? 'animate-bounce' : ''}`} />
+            <p className="text-sm font-semibold text-slate-100">
               {parsing
                 ? scanStatus || 'Extracting student records from uploaded file(s)...'
                 : 'Drop files or a school archive folder here'}
             </p>
-            <p className="text-xs text-slate-500 mt-1.5 max-w-xl mx-auto">
+            <p className="text-xs text-slate-400 mt-1.5 max-w-xl mx-auto">
               Supports .pdf, .xlsx, .xls, .csv, and .tsv across nested subfolders · Automatically extracts DepEd metadata from PDF headers and folder names
             </p>
 
@@ -726,7 +726,7 @@ export function ImportView({
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
-                  className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-school-900 rounded-md hover:bg-school-800 transition-colors cursor-pointer whitespace-nowrap"
+                  className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-[#0e7c8f] rounded-md hover:bg-[#1293a8] transition-colors cursor-pointer whitespace-nowrap"
                 >
                   <Upload className="w-3.5 h-3.5" />
                   Select Files
@@ -734,7 +734,7 @@ export function ImportView({
                 <button
                   type="button"
                   onClick={() => folderInputRef.current?.click()}
-                  className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-school-900 bg-white border border-school-300 rounded-md hover:bg-school-50 transition-colors cursor-pointer whitespace-nowrap"
+                  className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-cyan-300 bg-[#162434] border border-cyan-500/45 rounded-md hover:bg-cyan-500/10 transition-colors cursor-pointer whitespace-nowrap"
                 >
                   <FolderOpen className="w-3.5 h-3.5" />
                   Select Folder
@@ -743,18 +743,18 @@ export function ImportView({
             )}
           </div>
         ) : (
-          <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 bg-school-50 border border-school-100 rounded-md">
+          <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 bg-cyan-500/10 border border-school-100 rounded-md">
             <div className="flex items-center gap-3 min-w-0">
               {isFolderUpload ? (
-                <FolderOpen className="w-5 h-5 text-school-900 shrink-0" />
+                <FolderOpen className="w-5 h-5 text-cyan-300 shrink-0" />
               ) : isPdfUpload ? (
-                <FileText className="w-5 h-5 text-school-900 shrink-0" />
+                <FileText className="w-5 h-5 text-cyan-300 shrink-0" />
               ) : (
-                <FileSpreadsheet className="w-5 h-5 text-school-900 shrink-0" />
+                <FileSpreadsheet className="w-5 h-5 text-cyan-300 shrink-0" />
               )}
               <div className="min-w-0">
-                <p className="text-sm font-semibold text-slate-900 truncate">{fileName}</p>
-                <p className="text-xs text-slate-600 tabular-nums">
+                <p className="text-sm font-semibold text-slate-100 truncate">{fileName}</p>
+                <p className="text-xs text-slate-400 tabular-nums">
                   {rawRows.length.toLocaleString()} rows detected · {headers.length} columns
                 </p>
               </div>
@@ -765,7 +765,7 @@ export function ImportView({
                   aria-label="Select worksheet"
                   value={selectedSheet}
                   onChange={(e) => loadExcelSheet(workbook, e.target.value)}
-                  className="px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-md"
+                  className="px-2.5 py-1.5 text-xs bg-[#162434] border border-[#2f455c] rounded-md"
                 >
                   {sheetNames.map((name) => (
                     <option key={name} value={name}>
@@ -777,7 +777,7 @@ export function ImportView({
               <button
                 type="button"
                 onClick={clearUpload}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 cursor-pointer"
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-300 bg-[#162434] border border-[#2f455c] rounded-md hover:bg-[#111d2a] cursor-pointer"
               >
                 <X className="w-3.5 h-3.5" />
                 Change Source
@@ -787,25 +787,25 @@ export function ImportView({
         )}
 
         {pdfNotice && (
-          <div className="mt-4 p-3.5 rounded-md bg-school-50 border border-school-200 flex items-start gap-2.5 text-xs text-school-950">
-            <FileText className="w-4 h-4 shrink-0 mt-0.5 text-school-900" />
+          <div className="mt-4 p-3.5 rounded-md bg-cyan-500/10 border border-cyan-500/35 flex items-start gap-2.5 text-xs text-white">
+            <FileText className="w-4 h-4 shrink-0 mt-0.5 text-cyan-300" />
             <span>{pdfNotice}</span>
           </div>
         )}
 
         {parseError && (
-          <div className="mt-4 p-3.5 rounded-md bg-red-50 border border-red-200 flex items-start gap-2.5 text-sm text-red-800">
+          <div className="mt-4 p-3.5 rounded-md bg-rose-950/60 border border-rose-500/40 flex items-start gap-2.5 text-sm text-rose-200">
             <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
             <span>{parseError}</span>
           </div>
         )}
 
         {resultSummary && (
-          <div className="mt-4 p-4 rounded-md bg-emerald-50 border border-emerald-200 flex items-start gap-3 text-sm text-emerald-900">
-            <CheckCircle2 className="w-5 h-5 shrink-0 mt-0.5 text-emerald-700" />
+          <div className="mt-4 p-4 rounded-md bg-emerald-950/40 border border-emerald-500/35 flex items-start gap-3 text-sm text-emerald-200">
+            <CheckCircle2 className="w-5 h-5 shrink-0 mt-0.5 text-emerald-400" />
             <div>
               <p className="font-semibold">Batch import finished successfully</p>
-              <p className="text-xs text-emerald-800 mt-1 tabular-nums">
+              <p className="text-xs text-emerald-300 mt-1 tabular-nums">
                 {resultSummary.importedCount} added · {resultSummary.updatedCount} updated · {resultSummary.skippedCount} skipped · {resultSummary.errorCount} invalid rows ignored
               </p>
             </div>
@@ -816,40 +816,40 @@ export function ImportView({
       {/* Column Mapping & Preview */}
       {rawRows.length > 0 && (
         <>
-          <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-5">
+          <div className="bg-[#162434] border border-[#25374a] rounded-xl p-6 space-y-5">
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
               <div>
-                <h3 className="font-display text-base font-semibold text-slate-900">
+                <h3 className="font-display text-base font-semibold text-slate-100">
                   1. Verify Column Mapping &amp; Fallbacks
                 </h3>
-                <p className="text-xs text-slate-500 mt-0.5">
+                <p className="text-xs text-slate-400 mt-0.5">
                   Match each Tinawagan NHS record field to the detected column. Fallback values apply when a file omits a column per row.
                 </p>
               </div>
 
               <div className="flex flex-wrap items-center gap-2 text-xs">
-                <label className="text-slate-600">Default SY:</label>
+                <label className="text-slate-400">Default SY:</label>
                 <input
                   type="text"
                   value={defaultSchoolYear}
                   onChange={(e) => setDefaultSchoolYear(e.target.value)}
-                  className="w-24 px-2 py-1 border border-slate-300 rounded font-mono tabular-nums"
+                  className="w-24 px-2 py-1 border border-[#2f455c] rounded font-mono tabular-nums"
                   placeholder="2024-2025"
                 />
-                <label className="text-slate-600 ml-1">Default Grade:</label>
+                <label className="text-slate-400 ml-1">Default Grade:</label>
                 <input
                   type="text"
                   value={defaultGradeLevel}
                   onChange={(e) => setDefaultGradeLevel(e.target.value)}
-                  className="w-24 px-2 py-1 border border-slate-300 rounded"
+                  className="w-24 px-2 py-1 border border-[#2f455c] rounded"
                   placeholder="Grade 10"
                 />
-                <label className="text-slate-600 ml-1">Default Section:</label>
+                <label className="text-slate-400 ml-1">Default Section:</label>
                 <input
                   type="text"
                   value={defaultSection}
                   onChange={(e) => setDefaultSection(e.target.value)}
-                  className="w-28 px-2 py-1 border border-slate-300 rounded"
+                  className="w-28 px-2 py-1 border border-[#2f455c] rounded"
                   placeholder="e.g. Rizal"
                 />
               </div>
@@ -865,7 +865,7 @@ export function ImportView({
 
                 return (
                   <div key={field.key}>
-                    <label className="block text-xs font-medium text-slate-700 mb-1">
+                    <label className="block text-xs font-medium text-slate-300 mb-1">
                       {field.label} {field.required && <span className="text-red-600">*</span>}
                     </label>
                     <select
@@ -873,10 +873,10 @@ export function ImportView({
                       onChange={(e) =>
                         setMapping((prev) => ({ ...prev, [field.key]: e.target.value }))
                       }
-                      className={`w-full px-2.5 py-2 text-xs bg-white border rounded-md focus:outline-none focus:ring-2 focus:ring-school-900/20 focus:border-school-900 ${
+                      className={`w-full px-2.5 py-2 text-xs bg-[#162434] border rounded-md focus:outline-none focus:ring-2 focus:ring-cyan-500/40 focus:border-cyan-400 ${
                         field.required && !isSatisfied
-                          ? 'border-amber-400 bg-amber-50/40'
-                          : 'border-slate-300'
+                          ? 'border-amber-500/60 bg-amber-950/40'
+                          : 'border-[#2f455c]'
                       }`}
                     >
                       <option value="">
@@ -896,38 +896,38 @@ export function ImportView({
             </div>
           </div>
 
-          <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-            <div className="p-5 border-b border-slate-200 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="bg-[#162434] border border-[#25374a] rounded-xl overflow-hidden">
+            <div className="p-5 border-b border-[#25374a] flex flex-col lg:flex-row lg:items-center justify-between gap-4">
               <div>
                 <div className="flex items-center gap-2.5">
-                  <h3 className="font-display text-base font-semibold text-slate-900">
+                  <h3 className="font-display text-base font-semibold text-slate-100">
                     2. Review &amp; Commit Import
                   </h3>
                   <button
                     type="button"
                     onClick={() => setPreviewModalOpen(true)}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold text-school-900 bg-school-50 border border-school-200 rounded-md hover:bg-school-100 transition-colors cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold text-cyan-300 bg-cyan-500/10 border border-cyan-500/35 rounded-md hover:bg-cyan-500/15 transition-colors cursor-pointer"
                     title="View uploaded raw file contents and columns"
                   >
                     <Eye className="w-3.5 h-3.5" />
                     View File ({fileName || 'Uploaded Source'})
                   </button>
                 </div>
-                <p className="text-xs text-slate-600 mt-1 tabular-nums">
+                <p className="text-xs text-slate-400 mt-1 tabular-nums">
                   {stats.total.toLocaleString()} total rows · {stats.readyCount.toLocaleString()} ready to save · {stats.dupDbCount.toLocaleString()} already in database · {stats.invalidCount.toLocaleString()} need attention
                   {stats.dupFileCount > 0 && ` · ${stats.dupFileCount} duplicate rows inside upload`}
                 </p>
               </div>
 
               <div className="flex flex-wrap items-center gap-3">
-                <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-md border border-slate-200 text-xs">
+                <div className="flex items-center gap-1 p-1 bg-[#0e1722] rounded-md border border-[#25374a] text-xs">
                   <button
                     type="button"
                     onClick={() => setDuplicateMode('skip')}
                     className={`px-2.5 py-1.5 font-medium rounded transition-colors cursor-pointer whitespace-nowrap ${
                       duplicateMode === 'skip'
-                        ? 'bg-white text-slate-900 shadow-sm'
-                        : 'text-slate-600 hover:text-slate-900'
+                        ? 'bg-[#162434] text-slate-100 shadow-sm'
+                        : 'text-slate-400 hover:text-slate-100'
                     }`}
                   >
                     Skip existing LRNs
@@ -937,8 +937,8 @@ export function ImportView({
                     onClick={() => setDuplicateMode('overwrite')}
                     className={`px-2.5 py-1.5 font-medium rounded transition-colors cursor-pointer whitespace-nowrap ${
                       duplicateMode === 'overwrite'
-                        ? 'bg-white text-slate-900 shadow-sm'
-                        : 'text-slate-600 hover:text-slate-900'
+                        ? 'bg-[#162434] text-slate-100 shadow-sm'
+                        : 'text-slate-400 hover:text-slate-100'
                     }`}
                   >
                     Update existing LRNs
@@ -949,7 +949,7 @@ export function ImportView({
                   type="button"
                   onClick={handleStartImport}
                   disabled={importing || !requiredMapped || stats.readyCount === 0}
-                  className="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white bg-school-900 rounded-md hover:bg-school-800 disabled:opacity-50 transition-colors cursor-pointer whitespace-nowrap"
+                  className="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white bg-[#0e7c8f] rounded-md hover:bg-[#1293a8] disabled:opacity-50 transition-colors cursor-pointer whitespace-nowrap"
                 >
                   <Upload className="w-4 h-4" />
                   {importing
@@ -960,10 +960,10 @@ export function ImportView({
             </div>
 
             {progress && (
-              <div className="px-5 py-2.5 bg-school-50 border-b border-school-100">
-                <div className="h-2 w-full bg-school-100 rounded-full overflow-hidden">
+              <div className="px-5 py-2.5 bg-cyan-500/10 border-b border-school-100">
+                <div className="h-2 w-full bg-cyan-500/15 rounded-full overflow-hidden">
                   <div
-                    className="h-full bg-school-900 transition-all duration-150"
+                    className="h-full bg-[#0e7c8f] transition-all duration-150"
                     style={{
                       width: `${progress.total > 0 ? Math.round((progress.done / progress.total) * 100) : 0}%`,
                     }}
@@ -975,7 +975,7 @@ export function ImportView({
             <div className="overflow-x-auto archive-scroll">
               <table className="w-full text-left border-collapse min-w-[960px]">
                 <thead>
-                  <tr className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600">
+                  <tr className="bg-[#111d2a] border-b border-[#25374a] text-xs font-semibold text-slate-400">
                     <th className="px-3 py-2.5 w-14">Row</th>
                     <th className="px-3 py-2.5">LRN</th>
                     <th className="px-3 py-2.5">Last Name</th>
@@ -990,40 +990,40 @@ export function ImportView({
                     <th className="px-3 py-2.5">Check</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100 text-xs">
+                <tbody className="divide-y divide-[#1f3144] text-xs">
                   {mappedRows.slice(0, 50).map((row) => (
                     <tr
                       key={row.rowIndex}
                       className={
                         row.errors.length > 0
-                          ? 'bg-red-50/50'
+                          ? 'bg-rose-950/60/50'
                           : row.isDuplicateInDb || row.isDuplicateInFile
-                          ? 'bg-amber-50/40'
+                          ? 'bg-amber-950/40'
                           : ''
                       }
                     >
-                      <td className="px-3 py-2 text-slate-500 font-mono tabular-nums">{row.rowIndex}</td>
-                      <td className="px-3 py-2 font-mono tabular-nums text-slate-800">{row.data.lrn || '—'}</td>
-                      <td className="px-3 py-2 font-medium text-slate-900">{row.data.lastName || '—'}</td>
-                      <td className="px-3 py-2 text-slate-800">{row.data.firstName || '—'}</td>
-                      <td className="px-3 py-2 text-slate-600">{row.data.middleName || '—'}</td>
-                      <td className="px-3 py-2 text-slate-600">{row.data.nameExtension || '—'}</td>
-                      <td className="px-3 py-2 font-mono tabular-nums text-slate-700">{row.data.dateOfBirth || '—'}</td>
-                      <td className="px-3 py-2 text-slate-700">{row.data.sex}</td>
-                      <td className="px-3 py-2 font-mono tabular-nums text-slate-700">{row.data.lastSchoolYear}</td>
-                      <td className="px-3 py-2 text-slate-700">{row.data.gradeLevel}</td>
-                      <td className="px-3 py-2 text-slate-700">{row.data.sectionAttended || '—'}</td>
+                      <td className="px-3 py-2 text-slate-400 font-mono tabular-nums">{row.rowIndex}</td>
+                      <td className="px-3 py-2 font-mono tabular-nums text-slate-200">{row.data.lrn || '—'}</td>
+                      <td className="px-3 py-2 font-medium text-slate-100">{row.data.lastName || '—'}</td>
+                      <td className="px-3 py-2 text-slate-200">{row.data.firstName || '—'}</td>
+                      <td className="px-3 py-2 text-slate-400">{row.data.middleName || '—'}</td>
+                      <td className="px-3 py-2 text-slate-400">{row.data.nameExtension || '—'}</td>
+                      <td className="px-3 py-2 font-mono tabular-nums text-slate-300">{row.data.dateOfBirth || '—'}</td>
+                      <td className="px-3 py-2 text-slate-300">{row.data.sex}</td>
+                      <td className="px-3 py-2 font-mono tabular-nums text-slate-300">{row.data.lastSchoolYear}</td>
+                      <td className="px-3 py-2 text-slate-300">{row.data.gradeLevel}</td>
+                      <td className="px-3 py-2 text-slate-300">{row.data.sectionAttended || '—'}</td>
                       <td className="px-3 py-2">
                         {row.errors.length > 0 ? (
-                          <span className="text-red-700 font-medium">{row.errors[0]}</span>
+                          <span className="text-rose-300 font-medium">{row.errors[0]}</span>
                         ) : row.isDuplicateInFile ? (
-                          <span className="text-amber-700 font-medium">Duplicate in upload</span>
+                          <span className="text-amber-300 font-medium">Duplicate in upload</span>
                         ) : row.isDuplicateInDb ? (
-                          <span className="text-amber-700 font-medium">
+                          <span className="text-amber-300 font-medium">
                             {duplicateMode === 'skip' ? 'Will skip' : 'Will update'}
                           </span>
                         ) : (
-                          <span className="text-school-900 font-medium">Ready</span>
+                          <span className="text-cyan-300 font-medium">Ready</span>
                         )}
                       </td>
                     </tr>
@@ -1032,7 +1032,7 @@ export function ImportView({
               </table>
             </div>
             {mappedRows.length > 50 && (
-              <div className="px-4 py-2.5 bg-slate-50 border-t border-slate-200 text-xs text-slate-500">
+              <div className="px-4 py-2.5 bg-[#111d2a] border-t border-[#25374a] text-xs text-slate-400">
                 Showing first 50 of {mappedRows.length.toLocaleString()} rows in preview. All valid rows will be imported.
               </div>
             )}
@@ -1041,22 +1041,22 @@ export function ImportView({
       )}
 
       {/* Import History */}
-      <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-        <div className="px-5 py-4 border-b border-slate-200 flex items-center gap-2">
-          <History className="w-4 h-4 text-slate-500" />
-          <h3 className="font-display text-base font-semibold text-slate-900">
+      <div className="bg-[#162434] border border-[#25374a] rounded-xl overflow-hidden">
+        <div className="px-5 py-4 border-b border-[#25374a] flex items-center gap-2">
+          <History className="w-4 h-4 text-slate-400" />
+          <h3 className="font-display text-base font-semibold text-slate-100">
             Recent Import History
           </h3>
         </div>
         {importLogs.length === 0 ? (
-          <p className="px-5 py-8 text-sm text-slate-500 text-center">
+          <p className="px-5 py-8 text-sm text-slate-400 text-center">
             No batch uploads recorded yet.
           </p>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
-                <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
+                <tr className="bg-[#111d2a] border-b border-[#25374a] text-slate-400 font-semibold">
                   <th className="px-5 py-2.5">File / Folder</th>
                   <th className="px-3 py-2.5">Date</th>
                   <th className="px-3 py-2.5">Uploaded By</th>
@@ -1066,16 +1066,16 @@ export function ImportView({
                   <th className="px-5 py-2.5 text-right">Errors</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-[#1f3144]">
                 {importLogs.map((log) => (
                   <tr key={log.id}>
-                    <td className="px-5 py-2.5 font-medium text-slate-900">{log.fileName}</td>
-                    <td className="px-3 py-2.5 font-mono tabular-nums text-slate-600">{formatTimestamp(log.createdAt)}</td>
-                    <td className="px-3 py-2.5 text-slate-700">{log.importedByName}</td>
-                    <td className="px-3 py-2.5 text-right font-mono tabular-nums text-school-900 font-medium">{log.importedCount}</td>
-                    <td className="px-3 py-2.5 text-right font-mono tabular-nums text-slate-700">{log.updatedCount}</td>
-                    <td className="px-3 py-2.5 text-right font-mono tabular-nums text-slate-600">{log.skippedCount}</td>
-                    <td className="px-5 py-2.5 text-right font-mono tabular-nums text-red-700">{log.errorCount}</td>
+                    <td className="px-5 py-2.5 font-medium text-slate-100">{log.fileName}</td>
+                    <td className="px-3 py-2.5 font-mono tabular-nums text-slate-400">{formatTimestamp(log.createdAt)}</td>
+                    <td className="px-3 py-2.5 text-slate-300">{log.importedByName}</td>
+                    <td className="px-3 py-2.5 text-right font-mono tabular-nums text-cyan-300 font-medium">{log.importedCount}</td>
+                    <td className="px-3 py-2.5 text-right font-mono tabular-nums text-slate-300">{log.updatedCount}</td>
+                    <td className="px-3 py-2.5 text-right font-mono tabular-nums text-slate-400">{log.skippedCount}</td>
+                    <td className="px-5 py-2.5 text-right font-mono tabular-nums text-rose-300">{log.errorCount}</td>
                   </tr>
                 ))}
               </tbody>

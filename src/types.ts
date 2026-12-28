@@ -11,7 +11,43 @@ export type DuplicateMode = 'skip' | 'overwrite';
 
 export type StaffRole = 'registrar' | 'records_clerk';
 
-export type NavView = 'records' | 'import' | 'reports' | 'settings';
+export type NavView =
+  | 'dashboard'
+  | 'records'
+  | 'transcripts'
+  | 'documents'
+  | 'audit'
+  | 'settings';
+
+export type GradeRemark =
+  | 'Passed'
+  | 'Excellent'
+  | 'Needs Improvement'
+  | 'Failed'
+  | 'Dropped';
+
+export type DocumentCategory =
+  | 'Birth Certificate'
+  | 'Form 137'
+  | 'Transfer Credential'
+  | 'Report Card'
+  | 'Good Moral'
+  | 'Other';
+
+export type AuditAction =
+  | 'record_created'
+  | 'record_updated'
+  | 'record_soft_deleted'
+  | 'record_restored'
+  | 'record_purged'
+  | 'transcript_saved'
+  | 'transcript_deleted'
+  | 'document_uploaded'
+  | 'document_deleted'
+  | 'batch_import'
+  | 'config_updated';
+
+export type AuditEntityType = 'student' | 'grade' | 'document' | 'import' | 'config';
 
 export interface AppPreferences {
   defaultSchoolYear: string;
@@ -23,8 +59,8 @@ export interface AppPreferences {
 }
 
 export const DEFAULT_APP_PREFERENCES: AppPreferences = {
-  defaultSchoolYear: '2024-2025',
-  defaultGradeLevel: 'Grade 10',
+  defaultSchoolYear: '2025-2026',
+  defaultGradeLevel: 'Grade 11',
   defaultDuplicateMode: 'skip',
   defaultPageSize: 25,
   compactTable: false,
@@ -57,6 +93,10 @@ export interface StudentRecord {
   remarks: string;
   status: RecordStatus;
   searchKey: string;
+  isDeleted?: boolean;
+  deletedAt?: { seconds: number; nanoseconds: number } | null;
+  deletedBy?: string;
+  deletedByName?: string;
   ownerId: string;
   updatedBy: string;
   createdAt?: { seconds: number; nanoseconds: number } | null;
@@ -76,6 +116,58 @@ export interface StudentFormInput {
   sectionAttended: string;
   remarks: string;
   status: RecordStatus;
+}
+
+export interface GradeEntry {
+  id: string;
+  courseCode: string;
+  courseTitle: string;
+  schoolYear: string;
+  gradeLevel: string;
+  credits: number;
+  finalGrade: number;
+  remarks: GradeRemark;
+  ownerId: string;
+  updatedBy: string;
+  createdAt?: { seconds: number; nanoseconds: number } | null;
+  updatedAt?: { seconds: number; nanoseconds: number } | null;
+}
+
+export interface GradeEntryInput {
+  courseCode: string;
+  courseTitle: string;
+  schoolYear: string;
+  gradeLevel: string;
+  credits: number;
+  finalGrade: number;
+  remarks: GradeRemark;
+}
+
+export interface SupportingDocument {
+  id: string;
+  fileName: string;
+  fileSizeBytes: number;
+  mimeType: string;
+  category: DocumentCategory;
+  checksumSha256: string;
+  version: string;
+  versionNumber: number;
+  notes: string;
+  ownerId: string;
+  uploadedByName: string;
+  createdAt?: { seconds: number; nanoseconds: number } | null;
+}
+
+export interface AuditLogEntry {
+  id: string;
+  action: AuditAction;
+  entityType: AuditEntityType;
+  entityId: string;
+  entityLabel: string;
+  summary: string;
+  actorId: string;
+  actorName: string;
+  createdAt?: { seconds: number; nanoseconds: number } | null;
 }
 
 export interface SchoolConfig {
@@ -139,6 +231,23 @@ export interface MappedImportRow {
   isDuplicateInFile: boolean;
 }
 
+export const DOCUMENT_CATEGORIES: DocumentCategory[] = [
+  'Birth Certificate',
+  'Form 137',
+  'Transfer Credential',
+  'Report Card',
+  'Good Moral',
+  'Other',
+];
+
+export const GRADE_REMARK_OPTIONS: GradeRemark[] = [
+  'Excellent',
+  'Passed',
+  'Needs Improvement',
+  'Failed',
+  'Dropped',
+];
+
 // Verbatim limits synced with firebase-blueprint.json
 export const FIELD_LIMITS = {
   lrnMax: 32,
@@ -152,6 +261,9 @@ export const FIELD_LIMITS = {
   sectionAttendedMax: 80,
   remarksMax: 300,
   searchKeyMax: 380,
+  courseCodeMax: 24,
+  courseTitleMax: 140,
+  docNotesMax: 240,
   schoolNameMax: 160,
   schoolIdMax: 40,
   regionMax: 100,

@@ -22,9 +22,7 @@ function computeAgeLabel(isoDate: string): string {
   const today = new Date();
   let age = today.getFullYear() - birth.getFullYear();
   const mDiff = today.getMonth() - birth.getMonth();
-  if (mDiff < 0 || (mDiff === 0 && today.getDate() < birth.getDate())) {
-    age--;
-  }
+  if (mDiff < 0 || (mDiff === 0 && today.getDate() < birth.getDate())) age--;
   return age >= 5 && age <= 100 ? `${age} yrs old` : '';
 }
 
@@ -62,22 +60,18 @@ export function StudentDetailDrawer({
 
   return (
     <div className="no-print fixed inset-0 z-50 flex justify-end" role="dialog" aria-modal="true">
-      <div
-        className="fixed inset-0 bg-school-950/40 backdrop-blur-[1px] transition-opacity"
-        onClick={onClose}
-      />
+      <div className="fixed inset-0 bg-black/65 backdrop-blur-[1px]" onClick={onClose} />
 
-      <aside className="drawer-enter relative z-10 w-full max-w-md bg-white h-full border-l border-slate-200 shadow-2xl flex flex-col">
-        {/* Emerald Archival Dossier Header */}
-        <div className="bg-school-950 text-white px-6 py-5 shrink-0">
+      <aside className="drawer-enter relative z-10 w-full max-w-md bg-navy-850 h-full border-l border-navy-600 shadow-2xl flex flex-col">
+        <div className="bg-navy-950 text-white px-6 py-5 shrink-0 border-b border-navy-700">
           <div className="flex items-start justify-between gap-3 mb-5">
             <div className="flex items-center gap-2.5">
-              <SchoolSeal size="sm" logoUrl={logoUrl} className="ring-1 ring-white/25" />
+              <SchoolSeal size="sm" logoUrl={logoUrl} className="ring-1 ring-cyan-400/35" />
               <div className="min-w-0">
-                <p className="text-[11px] text-gold-300 font-medium tracking-wide uppercase">
+                <p className="text-[11px] text-cyan-400 font-medium tracking-wide uppercase">
                   Permanent Student Folio
                 </p>
-                <p className="text-xs text-slate-300 truncate">
+                <p className="text-xs text-slate-400 truncate">
                   {schoolName} {schoolId ? `· ${schoolId}` : ''}
                 </p>
               </div>
@@ -85,7 +79,7 @@ export function StudentDetailDrawer({
             <button
               type="button"
               onClick={onClose}
-              className="p-1.5 text-slate-300 hover:text-white hover:bg-white/10 rounded-md transition-colors cursor-pointer"
+              className="p-1.5 text-slate-400 hover:text-white hover:bg-navy-800 rounded-md cursor-pointer"
               aria-label="Close student dossier"
             >
               <X className="w-5 h-5" />
@@ -93,26 +87,25 @@ export function StudentDetailDrawer({
           </div>
 
           <div className="flex items-center gap-4">
-            <div className="w-13 h-13 rounded-full bg-gold-500/20 border border-gold-300/40 text-gold-100 font-display text-lg font-semibold flex items-center justify-center shrink-0">
+            <div className="w-13 h-13 rounded-full bg-cyan-500/20 border border-cyan-400/40 text-cyan-200 font-display text-lg font-semibold flex items-center justify-center shrink-0">
               {getInitials(record.lastName, record.firstName)}
             </div>
             <div className="min-w-0">
               <h2 className="font-display text-lg font-semibold leading-snug text-white truncate">
                 {record.lastName.toUpperCase()}, {record.firstName}
               </h2>
-              <p className="text-xs text-slate-300 mt-0.5 truncate">
+              <p className="text-xs text-slate-400 mt-0.5 truncate">
                 {record.middleName || 'No middle name'}
                 {record.nameExtension ? ` · ${record.nameExtension}` : ''}
               </p>
               <button
                 type="button"
                 onClick={handleCopyLrn}
-                className="inline-flex items-center gap-1.5 mt-2 text-xs font-mono text-gold-300 hover:text-gold-100 transition-colors cursor-pointer tabular-nums"
-                title="Copy LRN to clipboard"
+                className="inline-flex items-center gap-1.5 mt-2 text-xs font-mono text-cyan-300 hover:text-cyan-200 cursor-pointer tabular-nums"
               >
                 <span>LRN {record.lrn}</span>
                 {copiedLrn ? (
-                  <Check className="w-3.5 h-3.5 text-emerald-300" />
+                  <Check className="w-3.5 h-3.5 text-emerald-400" />
                 ) : (
                   <Copy className="w-3 h-3 opacity-80" />
                 )}
@@ -121,90 +114,76 @@ export function StudentDetailDrawer({
           </div>
         </div>
 
-        {/* Scrollable Dossier Body */}
         <div className="flex-1 overflow-y-auto archive-scroll p-6 space-y-6">
-          <div className="grid grid-cols-2 gap-4 bg-slate-50 border border-slate-200 rounded-lg p-4">
+          <div className="grid grid-cols-2 gap-4 workspace-subcard rounded-lg p-4">
             <div>
-              <p className="text-[11px] font-medium text-slate-500">Last School Year</p>
-              <p className="font-mono text-sm font-semibold text-slate-900 mt-0.5 tabular-nums">
+              <p className="text-[11px] font-medium text-slate-400">Last School Year</p>
+              <p className="font-mono text-sm font-semibold text-white mt-0.5 tabular-nums">
                 {record.lastSchoolYear}
               </p>
             </div>
             <div>
-              <p className="text-[11px] font-medium text-slate-500">Archive Status</p>
-              <p
-                className={`text-sm font-semibold mt-0.5 ${
-                  record.status === 'Graduated' || record.status === 'Completed'
-                    ? 'text-school-900'
-                    : record.status === 'Transferred Out'
-                    ? 'text-amber-700'
-                    : record.status === 'Dropped'
-                    ? 'text-red-700'
-                    : 'text-slate-900'
-                }`}
-              >
-                {record.status}
-              </p>
+              <p className="text-[11px] font-medium text-slate-400">Archive Status</p>
+              <p className="text-sm font-semibold text-emerald-400 mt-0.5">{record.status}</p>
             </div>
             <div>
-              <p className="text-[11px] font-medium text-slate-500">Grade Level</p>
-              <p className="text-sm font-semibold text-slate-900 mt-0.5">{record.gradeLevel}</p>
+              <p className="text-[11px] font-medium text-slate-400">Grade Level</p>
+              <p className="text-sm font-semibold text-white mt-0.5">{record.gradeLevel}</p>
             </div>
             <div>
-              <p className="text-[11px] font-medium text-slate-500">Section Attended</p>
-              <p className="text-sm font-semibold text-slate-900 mt-0.5 truncate" title={record.sectionAttended}>
+              <p className="text-[11px] font-medium text-slate-400">Section Attended</p>
+              <p className="text-sm font-semibold text-white mt-0.5 truncate" title={record.sectionAttended}>
                 {record.sectionAttended}
               </p>
             </div>
           </div>
 
           <div className="space-y-3.5 text-sm">
-            <h3 className="font-display text-xs font-semibold uppercase tracking-wider text-slate-500 border-b border-slate-200 pb-2">
+            <h3 className="font-display text-xs font-semibold uppercase tracking-wider text-slate-400 border-b border-navy-700 pb-2">
               Personal Details
             </h3>
             <div className="grid grid-cols-3 gap-2">
-              <span className="text-slate-500 text-xs">Date of Birth</span>
-              <span className="col-span-2 text-slate-900 font-medium font-mono text-xs tabular-nums">
+              <span className="text-slate-400 text-xs">Date of Birth</span>
+              <span className="col-span-2 text-slate-100 font-medium font-mono text-xs tabular-nums">
                 {formatDisplayDate(record.dateOfBirth)}
-                {ageLabel && <span className="font-sans text-slate-500 font-normal ml-2">({ageLabel})</span>}
+                {ageLabel && <span className="font-sans text-slate-400 font-normal ml-2">({ageLabel})</span>}
               </span>
             </div>
             <div className="grid grid-cols-3 gap-2">
-              <span className="text-slate-500 text-xs">Sex</span>
-              <span className="col-span-2 text-slate-900 text-xs font-medium">{record.sex}</span>
+              <span className="text-slate-400 text-xs">Sex</span>
+              <span className="col-span-2 text-slate-100 text-xs font-medium">{record.sex}</span>
             </div>
             <div className="grid grid-cols-3 gap-2">
-              <span className="text-slate-500 text-xs">Name Extension</span>
-              <span className="col-span-2 text-slate-900 text-xs font-medium">
+              <span className="text-slate-400 text-xs">Name Extension</span>
+              <span className="col-span-2 text-slate-100 text-xs font-medium">
                 {record.nameExtension || 'None'}
               </span>
             </div>
           </div>
 
           <div className="space-y-2.5">
-            <h3 className="font-display text-xs font-semibold uppercase tracking-wider text-slate-500 border-b border-slate-200 pb-2">
+            <h3 className="font-display text-xs font-semibold uppercase tracking-wider text-slate-400 border-b border-navy-700 pb-2">
               Filing Reference &amp; Remarks
             </h3>
-            <p className="text-sm text-slate-700 leading-relaxed whitespace-pre-wrap">
+            <p className="text-sm text-slate-300 leading-relaxed whitespace-pre-wrap">
               {record.remarks || 'No filing notes or archive cabinet reference recorded yet.'}
             </p>
           </div>
 
-          <div className="pt-4 border-t border-slate-100 text-[11px] text-slate-500 space-y-1 font-mono tabular-nums">
+          <div className="pt-4 border-t border-navy-700 text-[11px] text-slate-500 space-y-1 font-mono tabular-nums">
             <p>Created: {formatTimestamp(record.createdAt)}</p>
             <p>Last updated: {formatTimestamp(record.updatedAt)}</p>
           </div>
         </div>
 
-        {/* Sticky Footer Actions */}
-        <div className="p-4 border-t border-slate-200 bg-slate-50 flex items-center gap-2 shrink-0">
+        <div className="p-4 border-t border-navy-700 bg-navy-900 flex items-center gap-2 shrink-0">
           <button
             type="button"
             onClick={() => {
               onClose();
               onEdit(record);
             }}
-            className="flex-1 inline-flex items-center justify-center gap-2 px-3 py-2 text-sm font-semibold text-white bg-school-900 rounded-md hover:bg-school-800 transition-colors cursor-pointer"
+            className="action-btn-blue flex-1 inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-semibold text-white rounded-md cursor-pointer"
           >
             <Pencil className="w-4 h-4" />
             Edit Record
@@ -215,8 +194,7 @@ export function StudentDetailDrawer({
               onClose();
               onPrint(record);
             }}
-            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-sm font-medium text-slate-800 bg-white border border-slate-300 rounded-md hover:bg-slate-100 transition-colors cursor-pointer"
-            title="Print Individual Record Sheet"
+            className="action-btn-amber inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-bold text-slate-950 rounded-md cursor-pointer"
           >
             <Printer className="w-4 h-4" />
             Print
@@ -227,9 +205,8 @@ export function StudentDetailDrawer({
               onClose();
               onDelete(record);
             }}
-            className="p-2 text-slate-500 hover:text-red-700 bg-white border border-slate-300 hover:border-red-300 hover:bg-red-50 rounded-md transition-colors cursor-pointer"
-            title="Delete record"
-            aria-label="Delete record"
+            className="action-btn-crimson p-2 text-white rounded-md cursor-pointer"
+            title="Soft delete record"
           >
             <Trash2 className="w-4 h-4" />
           </button>

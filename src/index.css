@@ -4,26 +4,46 @@
   --font-display: "Plus Jakarta Sans", system-ui, sans-serif;
   --font-sans: "Public Sans", system-ui, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
-  --color-school-950: #082d22;
-  --color-school-900: #0f4c3a;
-  --color-school-800: #145f49;
-  --color-school-700: #1a7359;
-  --color-school-200: #c3dcd2;
-  --color-school-100: #e5f1ec;
-  --color-school-50: #f2f8f5;
-  --color-gold-700: #7f5f26;
-  --color-gold-600: #9a7432;
-  --color-gold-500: #b48a3e;
-  --color-gold-300: #d9be82;
-  --color-gold-100: #f7f1e3;
-  --color-gold-50: #fbf8f1;
+
+  /* Deep slate-navy workspace surfaces */
+  --color-navy-950: #0c141e;
+  --color-navy-900: #101b27;
+  --color-navy-850: #132030;
+  --color-navy-800: #162434;
+  --color-navy-750: #1b2b3e;
+  --color-navy-700: #223449;
+  --color-navy-600: #2d445d;
+  --color-navy-500: #3c5978;
+
+  /* Semantic action accents matching the Student Permanent Record Workspace */
+  --color-accent-cyan: #14b8c4;
+  --color-accent-blue: #2563eb;
+  --color-accent-emerald: #10b981;
+  --color-accent-crimson: #e11d48;
+  --color-accent-amber: #f59e0b;
+
+  /* Retained DepEd forest/gold aliases for official print letterhead */
+  --color-school-950: #0b1622;
+  --color-school-900: #163047;
+  --color-school-800: #1d405e;
+  --color-school-700: #24527a;
+  --color-school-200: #cbd5e1;
+  --color-school-100: #e2e8f0;
+  --color-school-50: #f8fafc;
+  --color-gold-700: #92670f;
+  --color-gold-600: #b47d10;
+  --color-gold-500: #d99b18;
+  --color-gold-300: #f4d17a;
+  --color-gold-100: #fef6e0;
+  --color-gold-50: #fffcf2;
 }
 
 @layer base {
   html {
     font-family: var(--font-sans);
-    color: #0f172a;
-    background-color: #f4f6f5;
+    color: #e2e8f0;
+    background-color: #0c141e;
+    color-scheme: dark;
   }
 
   h1, h2, h3, .font-display {
@@ -33,6 +53,68 @@
   .tabular-nums {
     font-variant-numeric: tabular-nums;
   }
+
+  select option {
+    background-color: #132030;
+    color: #e2e8f0;
+  }
+}
+
+/* Crisp subtle panel elevation */
+.workspace-card {
+  background-color: #162434;
+  border: 1px solid #25374a;
+}
+
+.workspace-subcard {
+  background-color: #111d2a;
+  border: 1px solid #223449;
+}
+
+/* Semantic glowing action button rings matching workspace mockup */
+.action-btn-teal {
+  background: linear-gradient(180deg, #17a2b8 0%, #0e7c8f 100%);
+  border: 1px solid #38d9e5;
+  box-shadow: 0 0 0 1px rgba(56, 217, 229, 0.25), 0 6px 18px -6px rgba(20, 184, 196, 0.55);
+}
+.action-btn-teal:hover {
+  background: linear-gradient(180deg, #1db4cb 0%, #118da2 100%);
+}
+
+.action-btn-blue {
+  background: linear-gradient(180deg, #2563eb 0%, #1d4ed8 100%);
+  border: 1px solid #60a5fa;
+  box-shadow: 0 6px 16px -6px rgba(37, 99, 235, 0.5);
+}
+.action-btn-blue:hover {
+  background: linear-gradient(180deg, #3b82f6 0%, #2563eb 100%);
+}
+
+.action-btn-emerald {
+  background: linear-gradient(180deg, #10b981 0%, #047857 100%);
+  border: 1px solid #6ee7b7;
+  box-shadow: 0 0 0 1px rgba(110, 231, 183, 0.2), 0 6px 18px -6px rgba(16, 185, 129, 0.5);
+}
+.action-btn-emerald:hover {
+  background: linear-gradient(180deg, #14cc8f 0%, #059669 100%);
+}
+
+.action-btn-crimson {
+  background: linear-gradient(180deg, #e11d48 0%, #be123c 100%);
+  border: 1px solid #fb7185;
+  box-shadow: 0 6px 16px -6px rgba(225, 29, 72, 0.45);
+}
+.action-btn-crimson:hover {
+  background: linear-gradient(180deg, #f43f5e 0%, #e11d48 100%);
+}
+
+.action-btn-amber {
+  background: linear-gradient(180deg, #f59e0b 0%, #c27803 100%);
+  border: 1px solid #fcd34d;
+  box-shadow: 0 0 0 1px rgba(252, 211, 77, 0.2), 0 6px 18px -6px rgba(245, 158, 11, 0.5);
+}
+.action-btn-amber:hover {
+  background: linear-gradient(180deg, #fbbf24 0%, #d97706 100%);
 }
 
 /* Smooth slide-in animation for record dossier drawer */
@@ -51,23 +133,23 @@
   animation: drawerSlideIn 200ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-/* Smooth hairline scrollbars for dense tables */
+/* Smooth dark hairline scrollbars for dense tables */
 .archive-scroll::-webkit-scrollbar {
   width: 8px;
   height: 8px;
 }
 .archive-scroll::-webkit-scrollbar-track {
-  background: #edf1ef;
+  background: #0e1722;
 }
 .archive-scroll::-webkit-scrollbar-thumb {
-  background: #c5d0cc;
+  background: #2b4056;
   border-radius: 4px;
 }
 .archive-scroll::-webkit-scrollbar-thumb:hover {
-  background: #94a7a0;
+  background: #3f5c7a;
 }
 
-/* Official DepEd / School Registrar Print Styling */
+/* Official DepEd / School Registrar Print Styling — ALWAYS white paper */
 @media print {
   @page {
     size: auto;
@@ -77,6 +159,7 @@
   html, body {
     background: #ffffff !important;
     color: #000000 !important;
+    color-scheme: light !important;
     margin: 0 !important;
     padding: 0 !important;
     -webkit-print-color-adjust: exact;
@@ -94,6 +177,8 @@
   .print-sheet {
     box-shadow: none !important;
     border: none !important;
+    background: #ffffff !important;
+    color: #000000 !important;
     padding: 0 !important;
     margin: 0 !important;
     max-width: 100% !important;

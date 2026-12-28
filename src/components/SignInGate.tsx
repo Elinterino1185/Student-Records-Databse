@@ -231,12 +231,12 @@ export function SignInGate({
   const activeError = activeErrorRaw ? formatAuthError(activeErrorRaw) : null;
 
   const inputClass =
-    'w-full px-3.5 py-2.5 text-sm bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-school-900/20 focus:border-school-900 transition-colors';
+    'w-full px-3.5 py-2.5 text-sm bg-[#0e1722] text-white placeholder-slate-500 border border-[#2f455c] rounded-md focus:outline-none focus:ring-2 focus:ring-cyan-500/40 focus:border-cyan-400 transition-colors';
 
   return (
-    <div className="min-h-screen bg-slate-50 grid lg:grid-cols-12 items-stretch">
+    <div className="min-h-screen bg-[#111d2a] grid lg:grid-cols-12 items-stretch">
       {/* Left Institutional Panel */}
-      <div className="lg:col-span-7 relative hidden lg:flex flex-col justify-between overflow-hidden bg-school-950 text-white">
+      <div className="lg:col-span-7 relative hidden lg:flex flex-col justify-between overflow-hidden bg-[#0b1521] text-white">
         {!bannerFailed ? (
           <img
             src={CAMPUS_BANNER_URL}
@@ -246,9 +246,9 @@ export function SignInGate({
             className="absolute inset-0 w-full h-full object-cover opacity-85"
           />
         ) : (
-          <div className="absolute inset-0 bg-gradient-to-br from-school-950 via-school-900 to-slate-900" />
+          <div className="absolute inset-0 bg-gradient-to-br from-[#0a131d] via-[#12263a] to-slate-900" />
         )}
-        <div className="absolute inset-0 bg-gradient-to-t from-school-950/95 via-school-950/55 to-school-950/35" />
+        <div className="absolute inset-0 bg-gradient-to-t from-[#0a131d]/95 via-[#0a131d]/65 to-[#0a131d]/40" />
 
         <div className="relative z-10 p-10 flex items-center gap-3.5">
           <SchoolSeal size="md" className="ring-1 ring-white/25" />
@@ -287,34 +287,34 @@ export function SignInGate({
       </div>
 
       {/* Right Sign-in / Forgot Password / Access Panel */}
-      <div className="lg:col-span-5 flex flex-col justify-center items-center p-8 sm:p-12 bg-white">
+      <div className="lg:col-span-5 flex flex-col justify-center items-center p-8 sm:p-12 bg-[#162434]">
         <div className="w-full max-w-sm">
           <div className="flex items-center gap-3 mb-7 lg:mb-8">
-            <SchoolSeal size="lg" className="border border-slate-200" />
+            <SchoolSeal size="lg" className="border border-[#25374a]" />
             <div className="lg:hidden">
-              <p className="font-display font-semibold text-base text-slate-900 leading-snug">
+              <p className="font-display font-semibold text-base text-slate-100 leading-snug">
                 Tinawagan National High School
               </p>
-              <p className="text-xs text-slate-500">Office of the School Registrar</p>
+              <p className="text-xs text-slate-400">Office of the School Registrar</p>
             </div>
           </div>
 
           {mode === 'signin' && subView === 'login' && (
             <>
-              <h2 className="font-display text-2xl font-semibold text-slate-900 tracking-tight mb-1.5">
+              <h2 className="font-display text-2xl font-semibold text-slate-100 tracking-tight mb-1.5">
                 Registrar Sign In
               </h2>
-              <p className="text-sm text-slate-600 leading-relaxed mb-6">
+              <p className="text-sm text-slate-400 leading-relaxed mb-6">
                 Sign in with your school email and password or authorized Google account.
               </p>
 
               {activeError && (
-                <div className="mb-5 p-3.5 rounded-md border border-red-200 bg-red-50 flex items-start gap-2.5 text-sm text-red-800">
+                <div className="mb-5 p-3.5 rounded-md border border-rose-500/40 bg-rose-950/60 flex items-start gap-2.5 text-sm text-rose-200">
                   <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                   <div className="space-y-1.5">
                     <p>{activeError.message}</p>
                     {activeError.needsEmailProvider && (
-                      <p className="text-xs text-red-700 leading-relaxed">
+                      <p className="text-xs text-rose-300 leading-relaxed">
                         Open{' '}
                         <a
                           href="https://console.firebase.google.com/project/manifest-classifier-43zd3/authentication/providers"
@@ -328,7 +328,7 @@ export function SignInGate({
                       </p>
                     )}
                     {activeError.needsAuthorizedDomain && (
-                      <p className="text-xs text-red-700 leading-relaxed">
+                      <p className="text-xs text-rose-300 leading-relaxed">
                         Open{' '}
                         <a
                           href="https://console.firebase.google.com/project/manifest-classifier-43zd3/authentication/settings"
@@ -339,7 +339,7 @@ export function SignInGate({
                           Firebase Authentication Settings
                         </a>
                         , go to <strong>Authorized domains</strong>, and add{' '}
-                        <code className="font-mono bg-red-100 px-1 rounded">
+                        <code className="font-mono bg-rose-500/20 px-1 rounded">
                           {typeof window !== 'undefined' ? window.location.hostname : 'localhost'}
                         </code>
                         .
@@ -351,7 +351,7 @@ export function SignInGate({
 
               <form onSubmit={handleLoginSubmit} className="space-y-4">
                 <div>
-                  <label htmlFor="login-email" className="block text-xs font-medium text-slate-700 mb-1">
+                  <label htmlFor="login-email" className="block text-xs font-medium text-slate-300 mb-1">
                     Email Address
                   </label>
                   <input
@@ -368,13 +368,13 @@ export function SignInGate({
 
                 <div>
                   <div className="flex items-center justify-between mb-1">
-                    <label htmlFor="login-password" className="block text-xs font-medium text-slate-700">
+                    <label htmlFor="login-password" className="block text-xs font-medium text-slate-300">
                       Password
                     </label>
                     <button
                       type="button"
                       onClick={() => switchSubView('forgot')}
-                      className="text-xs font-medium text-school-900 hover:underline cursor-pointer"
+                      className="text-xs font-medium text-cyan-300 hover:underline cursor-pointer"
                     >
                       Forgot password?
                     </button>
@@ -393,7 +393,7 @@ export function SignInGate({
                     <button
                       type="button"
                       onClick={() => setShowPassword((prev) => !prev)}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700 cursor-pointer"
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-300 cursor-pointer"
                       aria-label={showPassword ? 'Hide password' : 'Show password'}
                     >
                       {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -404,7 +404,7 @@ export function SignInGate({
                 <button
                   type="submit"
                   disabled={signingIn}
-                  className="w-full py-2.5 px-4 text-sm font-semibold text-white bg-school-900 rounded-md hover:bg-school-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-school-900 transition-colors disabled:opacity-60 cursor-pointer"
+                  className="w-full py-2.5 px-4 text-sm font-semibold text-white bg-[#0e7c8f] rounded-md hover:bg-[#1293a8] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-school-900 transition-colors disabled:opacity-60 cursor-pointer"
                 >
                   {signingIn ? 'Signing in...' : 'Sign In'}
                 </button>
@@ -412,10 +412,10 @@ export function SignInGate({
 
               <div className="relative my-5">
                 <div className="absolute inset-0 flex items-center" aria-hidden="true">
-                  <div className="w-full border-t border-slate-200" />
+                  <div className="w-full border-t border-[#25374a]" />
                 </div>
                 <div className="relative flex justify-center text-xs">
-                  <span className="bg-white px-3 text-slate-400">or</span>
+                  <span className="bg-[#162434] px-3 text-slate-400">or</span>
                 </div>
               </div>
 
@@ -423,7 +423,7 @@ export function SignInGate({
                 type="button"
                 onClick={onSignIn}
                 disabled={signingIn}
-                className="w-full inline-flex items-center justify-center gap-3 px-4 py-2.5 text-sm font-medium text-slate-800 bg-white border border-slate-300 rounded-md hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-school-900 transition-colors disabled:opacity-60 cursor-pointer"
+                className="w-full inline-flex items-center justify-center gap-3 px-4 py-2.5 text-sm font-medium text-slate-200 bg-[#162434] border border-[#2f455c] rounded-md hover:bg-[#111d2a] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-school-900 transition-colors disabled:opacity-60 cursor-pointer"
               >
                 <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
                   <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.1z" />
@@ -434,18 +434,18 @@ export function SignInGate({
                 Continue with Google
               </button>
 
-              <p className="mt-5 text-xs text-center text-slate-600">
+              <p className="mt-5 text-xs text-center text-slate-400">
                 New staff member?{' '}
                 <button
                   type="button"
                   onClick={() => switchSubView('register')}
-                  className="font-semibold text-school-900 hover:underline cursor-pointer"
+                  className="font-semibold text-cyan-300 hover:underline cursor-pointer"
                 >
                   Create an account
                 </button>
               </p>
 
-              <p className="mt-5 text-xs text-slate-500 leading-relaxed border-t border-slate-200 pt-4">
+              <p className="mt-5 text-xs text-slate-400 leading-relaxed border-t border-[#25374a] pt-4">
                 Student records are protected under school data privacy controls. Only the Head Registrar and approved staff members may view or modify learner records.
               </p>
             </>
@@ -456,24 +456,24 @@ export function SignInGate({
               <button
                 type="button"
                 onClick={() => switchSubView('login')}
-                className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 mb-5 cursor-pointer"
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-400 hover:text-slate-100 mb-5 cursor-pointer"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
                 Back to Sign In
               </button>
 
               <div className="flex items-center gap-2.5 mb-2">
-                <KeyRound className="w-5 h-5 text-school-900 shrink-0" />
-                <h2 className="font-display text-2xl font-semibold text-slate-900 tracking-tight">
+                <KeyRound className="w-5 h-5 text-cyan-300 shrink-0" />
+                <h2 className="font-display text-2xl font-semibold text-slate-100 tracking-tight">
                   Reset Password
                 </h2>
               </div>
-              <p className="text-sm text-slate-600 leading-relaxed mb-6">
+              <p className="text-sm text-slate-400 leading-relaxed mb-6">
                 Enter your registered email address and we will send a password reset link.
               </p>
 
               {activeError && (
-                <div className="mb-5 p-3.5 rounded-md border border-red-200 bg-red-50 flex items-start gap-2.5 text-sm text-red-800">
+                <div className="mb-5 p-3.5 rounded-md border border-rose-500/40 bg-rose-950/60 flex items-start gap-2.5 text-sm text-rose-200">
                   <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                   <span>{activeError.message}</span>
                 </div>
@@ -481,11 +481,11 @@ export function SignInGate({
 
               {resetSentTo ? (
                 <div className="space-y-4">
-                  <div className="p-4 rounded-md border border-emerald-200 bg-emerald-50 text-emerald-900 text-sm flex items-start gap-3">
-                    <MailCheck className="w-5 h-5 shrink-0 mt-0.5 text-emerald-700" />
+                  <div className="p-4 rounded-md border border-emerald-500/35 bg-emerald-950/40 text-emerald-200 text-sm flex items-start gap-3">
+                    <MailCheck className="w-5 h-5 shrink-0 mt-0.5 text-emerald-400" />
                     <div>
                       <p className="font-semibold">Reset link sent</p>
-                      <p className="text-xs text-emerald-800 mt-1 leading-relaxed">
+                      <p className="text-xs text-emerald-300 mt-1 leading-relaxed">
                         A password reset link was sent to <strong>{resetSentTo}</strong>. Check your inbox (and spam folder), follow the link to choose a new password, then sign in below.
                       </p>
                     </div>
@@ -493,7 +493,7 @@ export function SignInGate({
                   <button
                     type="button"
                     onClick={() => switchSubView('login')}
-                    className="w-full py-2.5 px-4 text-sm font-semibold text-white bg-school-900 rounded-md hover:bg-school-800 transition-colors cursor-pointer"
+                    className="w-full py-2.5 px-4 text-sm font-semibold text-white bg-[#0e7c8f] rounded-md hover:bg-[#1293a8] transition-colors cursor-pointer"
                   >
                     Return to Sign In
                   </button>
@@ -501,7 +501,7 @@ export function SignInGate({
               ) : (
                 <form onSubmit={handleForgotSubmit} className="space-y-4">
                   <div>
-                    <label htmlFor="reset-email" className="block text-xs font-medium text-slate-700 mb-1">
+                    <label htmlFor="reset-email" className="block text-xs font-medium text-slate-300 mb-1">
                       Registered Email Address
                     </label>
                     <input
@@ -518,7 +518,7 @@ export function SignInGate({
                   <button
                     type="submit"
                     disabled={resetSending}
-                    className="w-full py-2.5 px-4 text-sm font-semibold text-white bg-school-900 rounded-md hover:bg-school-800 transition-colors disabled:opacity-60 cursor-pointer"
+                    className="w-full py-2.5 px-4 text-sm font-semibold text-white bg-[#0e7c8f] rounded-md hover:bg-[#1293a8] transition-colors disabled:opacity-60 cursor-pointer"
                   >
                     {resetSending ? 'Sending Reset Link...' : 'Send Reset Link'}
                   </button>
@@ -532,26 +532,26 @@ export function SignInGate({
               <button
                 type="button"
                 onClick={() => switchSubView('login')}
-                className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 mb-5 cursor-pointer"
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-400 hover:text-slate-100 mb-5 cursor-pointer"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
                 Back to Sign In
               </button>
 
-              <h2 className="font-display text-2xl font-semibold text-slate-900 tracking-tight mb-1.5">
+              <h2 className="font-display text-2xl font-semibold text-slate-100 tracking-tight mb-1.5">
                 Create Staff Account
               </h2>
-              <p className="text-sm text-slate-600 leading-relaxed mb-6">
+              <p className="text-sm text-slate-400 leading-relaxed mb-6">
                 Register an account to request access from the Tinawagan NHS Head Registrar.
               </p>
 
               {activeError && (
-                <div className="mb-5 p-3.5 rounded-md border border-red-200 bg-red-50 flex items-start gap-2.5 text-sm text-red-800">
+                <div className="mb-5 p-3.5 rounded-md border border-rose-500/40 bg-rose-950/60 flex items-start gap-2.5 text-sm text-rose-200">
                   <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                   <div className="space-y-1.5">
                     <p>{activeError.message}</p>
                     {activeError.needsEmailProvider && (
-                      <p className="text-xs text-red-700 leading-relaxed">
+                      <p className="text-xs text-rose-300 leading-relaxed">
                         Enable <strong>Email/Password</strong> in{' '}
                         <a
                           href="https://console.firebase.google.com/project/manifest-classifier-43zd3/authentication/providers"
@@ -570,7 +570,7 @@ export function SignInGate({
 
               <form onSubmit={handleRegisterSubmit} className="space-y-3.5">
                 <div>
-                  <label htmlFor="reg-name" className="block text-xs font-medium text-slate-700 mb-1">
+                  <label htmlFor="reg-name" className="block text-xs font-medium text-slate-300 mb-1">
                     Full Name
                   </label>
                   <input
@@ -585,7 +585,7 @@ export function SignInGate({
                   />
                 </div>
                 <div>
-                  <label htmlFor="reg-email" className="block text-xs font-medium text-slate-700 mb-1">
+                  <label htmlFor="reg-email" className="block text-xs font-medium text-slate-300 mb-1">
                     Email Address
                   </label>
                   <input
@@ -600,7 +600,7 @@ export function SignInGate({
                   />
                 </div>
                 <div>
-                  <label htmlFor="reg-password" className="block text-xs font-medium text-slate-700 mb-1">
+                  <label htmlFor="reg-password" className="block text-xs font-medium text-slate-300 mb-1">
                     Password (min. 6 characters)
                   </label>
                   <div className="relative">
@@ -617,7 +617,7 @@ export function SignInGate({
                     <button
                       type="button"
                       onClick={() => setShowPassword((prev) => !prev)}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700 cursor-pointer"
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-300 cursor-pointer"
                       aria-label={showPassword ? 'Hide password' : 'Show password'}
                     >
                       {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -625,7 +625,7 @@ export function SignInGate({
                   </div>
                 </div>
                 <div>
-                  <label htmlFor="reg-confirm" className="block text-xs font-medium text-slate-700 mb-1">
+                  <label htmlFor="reg-confirm" className="block text-xs font-medium text-slate-300 mb-1">
                     Confirm Password
                   </label>
                   <input
@@ -642,7 +642,7 @@ export function SignInGate({
                 <button
                   type="submit"
                   disabled={signingIn}
-                  className="w-full py-2.5 px-4 text-sm font-semibold text-white bg-school-900 rounded-md hover:bg-school-800 transition-colors disabled:opacity-60 cursor-pointer mt-1"
+                  className="w-full py-2.5 px-4 text-sm font-semibold text-white bg-[#0e7c8f] rounded-md hover:bg-[#1293a8] transition-colors disabled:opacity-60 cursor-pointer mt-1"
                 >
                   {signingIn ? 'Creating Account...' : 'Create Account'}
                 </button>
@@ -652,22 +652,22 @@ export function SignInGate({
 
           {mode === 'verify_email' && (
             <>
-              <h2 className="font-display text-2xl font-semibold text-slate-900 tracking-tight mb-2">
+              <h2 className="font-display text-2xl font-semibold text-slate-100 tracking-tight mb-2">
                 Verify Your Email
               </h2>
-              <p className="text-sm text-slate-600 leading-relaxed mb-5">
-                Signed in as <span className="font-medium text-slate-900">{userName || userEmail}</span> ({userEmail}). Before accessing school records, verify your email address via the link sent to your inbox.
+              <p className="text-sm text-slate-400 leading-relaxed mb-5">
+                Signed in as <span className="font-medium text-slate-100">{userName || userEmail}</span> ({userEmail}). Before accessing school records, verify your email address via the link sent to your inbox.
               </p>
 
               {activeError && (
-                <div className="mb-4 p-3.5 rounded-md border border-red-200 bg-red-50 flex items-start gap-2.5 text-sm text-red-800">
+                <div className="mb-4 p-3.5 rounded-md border border-rose-500/40 bg-rose-950/60 flex items-start gap-2.5 text-sm text-rose-200">
                   <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                   <span>{activeError.message}</span>
                 </div>
               )}
 
               {verifyFeedback && (
-                <div className="mb-4 p-3.5 rounded-md border border-school-200 bg-school-50 text-xs text-school-900 leading-relaxed">
+                <div className="mb-4 p-3.5 rounded-md border border-cyan-500/35 bg-cyan-500/10 text-xs text-cyan-300 leading-relaxed">
                   {verifyFeedback}
                 </div>
               )}
@@ -677,7 +677,7 @@ export function SignInGate({
                   type="button"
                   disabled={verifyBusy}
                   onClick={handleCheckVerifyClick}
-                  className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-white bg-school-900 rounded-md hover:bg-school-800 transition-colors disabled:opacity-60 cursor-pointer"
+                  className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-white bg-[#0e7c8f] rounded-md hover:bg-[#1293a8] transition-colors disabled:opacity-60 cursor-pointer"
                 >
                   <RefreshCw className={`w-4 h-4 ${verifyBusy ? 'animate-spin' : ''}`} />
                   I&apos;ve Verified My Email
@@ -686,7 +686,7 @@ export function SignInGate({
                   type="button"
                   disabled={verifyBusy}
                   onClick={handleResendVerifyClick}
-                  className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 transition-colors disabled:opacity-60 cursor-pointer"
+                  className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium text-slate-300 bg-[#162434] border border-[#2f455c] rounded-md hover:bg-[#111d2a] transition-colors disabled:opacity-60 cursor-pointer"
                 >
                   <Send className="w-4 h-4" />
                   Resend Verification Email
@@ -694,7 +694,7 @@ export function SignInGate({
                 <button
                   type="button"
                   onClick={onSignOut}
-                  className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium text-slate-600 hover:text-slate-900 transition-colors cursor-pointer"
+                  className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium text-slate-400 hover:text-slate-100 transition-colors cursor-pointer"
                 >
                   <LogOut className="w-4 h-4" />
                   Sign Out
@@ -705,43 +705,43 @@ export function SignInGate({
 
           {mode === 'unauthorized' && (
             <>
-              <h2 className="font-display text-2xl font-semibold text-slate-900 tracking-tight mb-2">
+              <h2 className="font-display text-2xl font-semibold text-slate-100 tracking-tight mb-2">
                 Access Approval Required
               </h2>
-              <p className="text-sm text-slate-600 leading-relaxed mb-5">
-                Signed in as <span className="font-medium text-slate-900">{userName || userEmail}</span> ({userEmail}). Your account has not yet been authorized to access Tinawagan National High School student records.
+              <p className="text-sm text-slate-400 leading-relaxed mb-5">
+                Signed in as <span className="font-medium text-slate-100">{userName || userEmail}</span> ({userEmail}). Your account has not yet been authorized to access Tinawagan National High School student records.
               </p>
 
               {authError && (
-                <div className="mb-5 p-3.5 rounded-md border border-red-200 bg-red-50 flex items-start gap-2.5 text-sm text-red-800">
+                <div className="mb-5 p-3.5 rounded-md border border-rose-500/40 bg-rose-950/60 flex items-start gap-2.5 text-sm text-rose-200">
                   <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                   <span>{authError}</span>
                 </div>
               )}
 
               {accessRequest?.status === 'pending' ? (
-                <div className="p-4 rounded-md border border-amber-200 bg-amber-50 text-amber-900 text-sm mb-6 flex items-start gap-3">
-                  <Clock className="w-5 h-5 shrink-0 mt-0.5 text-amber-700" />
+                <div className="p-4 rounded-md border border-amber-500/35 bg-amber-950/40 text-amber-200 text-sm mb-6 flex items-start gap-3">
+                  <Clock className="w-5 h-5 shrink-0 mt-0.5 text-amber-300" />
                   <div>
                     <p className="font-semibold">Request pending approval</p>
-                    <p className="text-amber-800 mt-1 text-xs leading-relaxed">
+                    <p className="text-amber-300 mt-1 text-xs leading-relaxed">
                       The Head Registrar can approve your request from Settings → Staff Access. Sign out and back in once approved.
                     </p>
                   </div>
                 </div>
               ) : accessRequest?.status === 'declined' ? (
-                <div className="p-4 rounded-md border border-red-200 bg-red-50 text-red-900 text-sm mb-6 flex items-start gap-3">
-                  <AlertCircle className="w-5 h-5 shrink-0 mt-0.5 text-red-700" />
+                <div className="p-4 rounded-md border border-rose-500/40 bg-rose-950/60 text-rose-200 text-sm mb-6 flex items-start gap-3">
+                  <AlertCircle className="w-5 h-5 shrink-0 mt-0.5 text-rose-300" />
                   <div>
                     <p className="font-semibold">Access request declined</p>
-                    <p className="text-red-800 mt-1 text-xs leading-relaxed">
+                    <p className="text-rose-200 mt-1 text-xs leading-relaxed">
                       Contact the Tinawagan NHS Head Registrar if you believe this is an error.
                     </p>
                   </div>
                 </div>
               ) : accessRequest?.status === 'approved' ? (
-                <div className="p-4 rounded-md border border-emerald-200 bg-emerald-50 text-emerald-900 text-sm mb-6 flex items-start gap-3">
-                  <CheckCircle2 className="w-5 h-5 shrink-0 mt-0.5 text-emerald-700" />
+                <div className="p-4 rounded-md border border-emerald-500/35 bg-emerald-950/40 text-emerald-200 text-sm mb-6 flex items-start gap-3">
+                  <CheckCircle2 className="w-5 h-5 shrink-0 mt-0.5 text-emerald-400" />
                   <p className="text-xs leading-relaxed">
                     Your access appears approved. Please refresh the page to enter the database.
                   </p>
@@ -751,7 +751,7 @@ export function SignInGate({
                   type="button"
                   onClick={onRequestAccess}
                   disabled={requestSubmitting}
-                  className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-white bg-school-900 rounded-md hover:bg-school-800 transition-colors mb-4 disabled:opacity-60 cursor-pointer"
+                  className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-white bg-[#0e7c8f] rounded-md hover:bg-[#1293a8] transition-colors mb-4 disabled:opacity-60 cursor-pointer"
                 >
                   <Send className="w-4 h-4" />
                   {requestSubmitting ? 'Submitting Request...' : 'Request Registrar Access'}
@@ -761,7 +761,7 @@ export function SignInGate({
               <button
                 type="button"
                 onClick={onSignOut}
-                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 transition-colors cursor-pointer"
+                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium text-slate-300 bg-[#162434] border border-[#2f455c] rounded-md hover:bg-[#111d2a] transition-colors cursor-pointer"
               >
                 <LogOut className="w-4 h-4" />
                 Sign Out
