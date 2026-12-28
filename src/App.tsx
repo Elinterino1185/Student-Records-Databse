@@ -1,5 +1,15 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { onAuthStateChanged, signInWithPopup, signOut, User } from 'firebase/auth';
+import {
+  createUserWithEmailAndPassword,
+  onAuthStateChanged,
+  sendEmailVerification,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
+  signInWithPopup,
+  signOut,
+  updateProfile,
+  User,
+} from 'firebase/auth';
 import {
   FileText,
   FolderArchive,
@@ -7,6 +17,7 @@ import {
   Menu,
   Plus,
   RefreshCw,
+  Search,
   Settings,
   Upload,
   X,
@@ -55,9 +66,12 @@ import { ReportMode, ReportsView } from './components/ReportsView';
 import { SettingsView } from './components/SettingsView';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { OfflineIndicator } from './components/OfflineIndicator';
+import { QuickSearchModal } from './components/QuickSearchModal';
+import { StudentDetailDrawer } from './components/StudentDetailDrawer';
 import { getCachedSchoolLogo, setCachedSchoolLogo } from './utils/logoHelper';
+import { SearchFieldOption } from './utils/searchHelpers';
 
-type AccessState = 'checking' | 'admin' | 'staff' | 'unauthorized';
+type AccessState = 'checking' | 'admin' | 'staff' | 'unverified' | 'unauthorized';
 
 interface ToastMessage {
   id: number;
@@ -109,6 +123,15 @@ function RegistrarWorkspace() {
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editingRecord, setEditingRecord] = useState<StudentRecord | null>(null);
+  const [quickSearchOpen, setQuickSearchOpen] = useState(false);
+  const [quickViewRecord, setQuickViewRecord] = useState<StudentRecord | null>(null);
+  const [quickDeleteRecord, setQuickDeleteRecord] = useState<StudentRecord | null>(null);
+  const [quickDeleting, setQuickDeleting] = useState(false);
+  const [directorySearch, setDirectorySearch] = useState<{
+    key: number;
+    query: string;
+    field: SearchFieldOption;
+  } | null>(null);
 
   const [reportContext, setReportContext] = useState<{
     key: number;
@@ -166,13 +189,14 @@ function RegistrarWorkspace() {
     [showToast]
   );
 
-  useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, async (nextUser) => {
-      setUser(nextUser);
+  const evaluateUserAccess = useCallback(
+    async (targetUser: User | null) => {
+      setUser(targetUser);
       setAuthError(null);
 
-      if (!nextUser) {
+      if (!targetUser) {
         setAccessState('unauthorized');
+        setMyAccessRequest(null);
         setStudents([]);
         setImportLogs([]);
         setStaffList([]);
@@ -181,12 +205,18 @@ function RegistrarWorkspace() {
         return;
       }
 
+      if (!targetUser.emailVerified) {
+        setAccessState('unverified');
+        setAuthReady(true);
+        return;
+      }
+
       setAccessState('checking');
       try {
-        const userEmailLower = nextUser.email?.toLowerCase() ?? '';
-        const isBootstrappedAdmin =
-          nextUser.emailVerified &&
-          BOOTSTRAPPED_ADMIN_EMAILS.some((e) => e.toLowerCase() === userEmailLower);
+        const userEmailLower = targetUser.email?.toLowerCase() ?? '';
+        const isBootstrappedAdmin = BOOTSTRAPPED_ADMIN_EMAILS.some(
+          (e) => e.toLowerCase() === userEmailLower
+        );
 
         if (isBootstrappedAdmin) {
           setAccessState('admin');
@@ -195,18 +225,16 @@ function RegistrarWorkspace() {
           return;
         }
 
-        if (nextUser.emailVerified) {
-          const staffDoc = await checkIsStaff(nextUser.uid).catch(() => null);
-          if (staffDoc) {
-            setAccessState('staff');
-            setAuthReady(true);
-            await loadWorkspaceData('staff');
-            return;
-          }
-          const req = await fetchMyAccessRequest(nextUser.uid).catch(() => null);
-          setMyAccessRequest(req);
+        const staffDoc = await checkIsStaff(targetUser.uid).catch(() => null);
+        if (staffDoc) {
+          setAccessState('staff');
+          setAuthReady(true);
+          await loadWorkspaceData('staff');
+          return;
         }
 
+        const req = await fetchMyAccessRequest(targetUser.uid).catch(() => null);
+        setMyAccessRequest(req);
         setAccessState('unauthorized');
         setAuthReady(true);
       } catch (err) {
@@ -214,10 +242,29 @@ function RegistrarWorkspace() {
         setAccessState('unauthorized');
         setAuthReady(true);
       }
+    },
+    [loadWorkspaceData]
+  );
+
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, (nextUser) => {
+      void evaluateUserAccess(nextUser);
     });
 
     return unsubscribe;
-  }, [loadWorkspaceData]);
+  }, [evaluateUserAccess]);
+
+  useEffect(() => {
+    if (accessState !== 'admin' && accessState !== 'staff') return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setQuickSearchOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [accessState]);
 
   const handleSignIn = async () => {
     setSigningIn(true);
@@ -232,6 +279,59 @@ function RegistrarWorkspace() {
     } finally {
       setSigningIn(false);
     }
+  };
+
+  const handleEmailSignIn = async (email: string, password: string) => {
+    setSigningIn(true);
+    setAuthError(null);
+    try {
+      await signInWithEmailAndPassword(auth, email.trim(), password);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Email sign-in failed.';
+      setAuthError(msg);
+      throw err;
+    } finally {
+      setSigningIn(false);
+    }
+  };
+
+  const handleEmailRegister = async (
+    displayName: string,
+    email: string,
+    password: string
+  ) => {
+    setSigningIn(true);
+    setAuthError(null);
+    try {
+      const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
+      if (displayName.trim()) {
+        await updateProfile(cred.user, { displayName: displayName.trim() });
+      }
+      await sendEmailVerification(cred.user).catch(() => {});
+      await evaluateUserAccess(cred.user);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Account creation failed.';
+      setAuthError(msg);
+      throw err;
+    } finally {
+      setSigningIn(false);
+    }
+  };
+
+  const handlePasswordReset = async (email: string) => {
+    setAuthError(null);
+    await sendPasswordResetEmail(auth, email.trim());
+  };
+
+  const handleResendVerification = async () => {
+    if (!auth.currentUser) return;
+    await sendEmailVerification(auth.currentUser);
+  };
+
+  const handleCheckVerification = async () => {
+    if (!auth.currentUser) return;
+    await auth.currentUser.reload();
+    await evaluateUserAccess(auth.currentUser);
   };
 
   const handleSignOut = async () => {
@@ -422,7 +522,31 @@ function RegistrarWorkspace() {
         mode="signin"
         signingIn={signingIn}
         authError={authError}
+        onClearAuthError={() => setAuthError(null)}
         onSignIn={handleSignIn}
+        onEmailSignIn={handleEmailSignIn}
+        onEmailRegister={handleEmailRegister}
+        onPasswordReset={handlePasswordReset}
+        onSignOut={handleSignOut}
+        onRequestAccess={handleRequestAccess}
+      />
+    );
+  }
+
+  if (accessState === 'unverified') {
+    return (
+      <SignInGate
+        mode="verify_email"
+        userEmail={user.email}
+        userName={user.displayName}
+        authError={authError}
+        onClearAuthError={() => setAuthError(null)}
+        onSignIn={handleSignIn}
+        onEmailSignIn={handleEmailSignIn}
+        onEmailRegister={handleEmailRegister}
+        onPasswordReset={handlePasswordReset}
+        onResendVerification={handleResendVerification}
+        onCheckVerification={handleCheckVerification}
         onSignOut={handleSignOut}
         onRequestAccess={handleRequestAccess}
       />
@@ -438,7 +562,11 @@ function RegistrarWorkspace() {
         accessRequest={myAccessRequest}
         requestSubmitting={requestSubmitting}
         authError={authError}
+        onClearAuthError={() => setAuthError(null)}
         onSignIn={handleSignIn}
+        onEmailSignIn={handleEmailSignIn}
+        onEmailRegister={handleEmailRegister}
+        onPasswordReset={handlePasswordReset}
         onSignOut={handleSignOut}
         onRequestAccess={handleRequestAccess}
       />
@@ -604,6 +732,20 @@ function RegistrarWorkspace() {
           <div className="flex items-center gap-2.5 shrink-0">
             <button
               type="button"
+              onClick={() => setQuickSearchOpen(true)}
+              className="inline-flex items-center gap-2 px-3 py-2 text-xs font-medium text-slate-600 bg-slate-50 border border-slate-300 rounded-md hover:bg-white hover:text-slate-900 hover:border-slate-400 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              title="Quick search learners (Ctrl+K)"
+              aria-label="Search student records"
+            >
+              <Search className="w-3.5 h-3.5 text-school-900" />
+              <span className="hidden md:inline">Search Student...</span>
+              <span className="md:hidden">Search</span>
+              <kbd className="hidden lg:inline-block px-1.5 py-0.5 text-[10px] font-mono text-slate-500 bg-white border border-slate-200 rounded">
+                Ctrl+K
+              </kbd>
+            </button>
+            <button
+              type="button"
               onClick={() => loadWorkspaceData(accessState)}
               disabled={dataLoading}
               className="p-2 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-md transition-colors disabled:opacity-40 cursor-pointer"
@@ -656,6 +798,7 @@ function RegistrarWorkspace() {
               schoolConfig={schoolConfig}
               preferences={preferences}
               loading={dataLoading}
+              externalSearch={directorySearch}
               onAddNew={handleOpenAdd}
               onEdit={handleOpenEdit}
               onDeleteOne={handleDeleteOne}
@@ -717,6 +860,78 @@ function RegistrarWorkspace() {
         onSave={handleSaveStudent}
         onPrintRecord={handlePrintSingle}
       />
+
+      {/* Global Quick Search Modal */}
+      <QuickSearchModal
+        open={quickSearchOpen}
+        students={students}
+        initialQuery={directorySearch?.query || ''}
+        initialField={directorySearch?.field || 'all'}
+        onClose={() => setQuickSearchOpen(false)}
+        onViewDossier={(student) => setQuickViewRecord(student)}
+        onEdit={handleOpenEdit}
+        onPrint={handlePrintSingle}
+        onApplyToDirectory={(query, field) => {
+          setDirectorySearch({ key: Date.now(), query, field });
+          setActiveView('records');
+        }}
+      />
+
+      {/* Quick Search Student Dossier Drawer */}
+      <StudentDetailDrawer
+        record={quickViewRecord}
+        schoolName={schoolConfig.schoolName}
+        schoolId={schoolConfig.schoolId}
+        logoUrl={schoolConfig.logoUrl}
+        onClose={() => setQuickViewRecord(null)}
+        onEdit={handleOpenEdit}
+        onPrint={handlePrintSingle}
+        onDelete={(rec) => setQuickDeleteRecord(rec)}
+      />
+
+      {/* Delete Confirmation Modal (from Quick Search) */}
+      {quickDeleteRecord && (
+        <div className="no-print fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+          <div className="bg-white border border-slate-200 rounded-lg max-w-md w-full p-6 shadow-xl">
+            <h3 className="font-display text-lg font-semibold text-slate-900 mb-2">
+              Delete permanent record?
+            </h3>
+            <p className="text-sm text-slate-600 leading-relaxed mb-6">
+              This will permanently remove{' '}
+              <span className="font-semibold text-slate-900">
+                {quickDeleteRecord.lastName.toUpperCase()}, {quickDeleteRecord.firstName}
+              </span>{' '}
+              (<span className="font-mono text-xs">{quickDeleteRecord.lrn}</span>) from the database. This action cannot be undone.
+            </p>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setQuickDeleteRecord(null)}
+                disabled={quickDeleting}
+                className="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  setQuickDeleting(true);
+                  try {
+                    await handleDeleteOne(quickDeleteRecord);
+                    setQuickDeleteRecord(null);
+                  } finally {
+                    setQuickDeleting(false);
+                  }
+                }}
+                disabled={quickDeleting}
+                className="px-4 py-2 text-sm font-semibold text-white bg-red-700 rounded-md hover:bg-red-800 disabled:opacity-60 cursor-pointer"
+              >
+                {quickDeleting ? 'Deleting...' : 'Delete Record'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Offline connectivity indicator */}
       <OfflineIndicator />

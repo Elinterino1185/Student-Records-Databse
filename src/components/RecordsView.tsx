@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
@@ -14,6 +14,7 @@ import {
   Search,
   Trash2,
   Upload,
+  X,
 } from 'lucide-react';
 import {
   AppPreferences,
@@ -30,6 +31,11 @@ import {
   formatDisplayDate,
   gradeSortValue,
 } from '../utils/studentHelpers';
+import {
+  matchesStudentSearch,
+  SEARCH_FIELD_OPTIONS,
+  SearchFieldOption,
+} from '../utils/searchHelpers';
 import { ArchiveInsights } from './ArchiveInsights';
 import { StudentDetailDrawer } from './StudentDetailDrawer';
 
@@ -38,6 +44,7 @@ interface RecordsViewProps {
   schoolConfig: SchoolConfig;
   preferences: AppPreferences;
   loading: boolean;
+  externalSearch?: { key: number; query: string; field: SearchFieldOption } | null;
   onAddNew: () => void;
   onEdit: (record: StudentRecord) => void;
   onDeleteOne: (record: StudentRecord) => Promise<void>;
@@ -58,6 +65,7 @@ export function RecordsView({
   schoolConfig,
   preferences,
   loading,
+  externalSearch,
   onAddNew,
   onEdit,
   onDeleteOne,
@@ -68,6 +76,7 @@ export function RecordsView({
 }: RecordsViewProps) {
   const [bannerFailed, setBannerFailed] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
+  const [searchField, setSearchField] = useState<SearchFieldOption>('all');
   const [filterSchoolYear, setFilterSchoolYear] = useState('all');
   const [filterGrade, setFilterGrade] = useState('all');
   const [filterSection, setFilterSection] = useState('all');
@@ -83,6 +92,13 @@ export function RecordsView({
   const [confirmDeleteBatch, setConfirmDeleteBatch] = useState(false);
   const [deletingRecord, setDeletingRecord] = useState<StudentRecord | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
+
+  useEffect(() => {
+    if (!externalSearch) return;
+    setSearchTerm(externalSearch.query);
+    setSearchField(externalSearch.field);
+    setPage(1);
+  }, [externalSearch]);
 
   const schoolYears = useMemo(
     () => Array.from(new Set(students.map((s) => s.lastSchoolYear).filter(Boolean))).sort().reverse(),
@@ -104,20 +120,13 @@ export function RecordsView({
   }, [students, filterGrade]);
 
   const filtered = useMemo(() => {
-    const q = searchTerm.trim().toLowerCase();
-    const tokens = q ? q.split(/\s+/) : [];
-
     const matched = students.filter((s) => {
       if (filterSchoolYear !== 'all' && s.lastSchoolYear !== filterSchoolYear) return false;
       if (filterGrade !== 'all' && s.gradeLevel !== filterGrade) return false;
       if (filterSection !== 'all' && s.sectionAttended !== filterSection) return false;
       if (filterSex !== 'all' && s.sex !== filterSex) return false;
       if (filterStatus !== 'all' && s.status !== filterStatus) return false;
-      if (tokens.length > 0) {
-        const hay = `${s.lrn} ${s.lastName} ${s.firstName} ${s.middleName} ${s.nameExtension} ${s.lastSchoolYear} ${s.gradeLevel} ${s.sectionAttended} ${s.remarks}`.toLowerCase();
-        return tokens.every((t) => hay.includes(t));
-      }
-      return true;
+      return matchesStudentSearch(s, searchTerm, searchField);
     });
 
     return [...matched].sort((a, b) => {
@@ -150,6 +159,7 @@ export function RecordsView({
   }, [
     students,
     searchTerm,
+    searchField,
     filterSchoolYear,
     filterGrade,
     filterSection,
@@ -168,6 +178,7 @@ export function RecordsView({
 
   const hasActiveFilters =
     searchTerm.trim() !== '' ||
+    searchField !== 'all' ||
     filterSchoolYear !== 'all' ||
     filterGrade !== 'all' ||
     filterSection !== 'all' ||
@@ -179,6 +190,7 @@ export function RecordsView({
 
   const resetFilters = () => {
     setSearchTerm('');
+    setSearchField('all');
     setFilterSchoolYear('all');
     setFilterGrade('all');
     setFilterSection('all');
@@ -265,10 +277,16 @@ export function RecordsView({
     if (filterSection !== 'all') parts.push(`Section ${filterSection}`);
     if (filterSex !== 'all') parts.push(filterSex);
     if (filterStatus !== 'all') parts.push(filterStatus);
-    if (searchTerm.trim()) parts.push(`Search: "${searchTerm.trim()}"`);
+    if (searchTerm.trim()) {
+      const fieldLabel =
+        SEARCH_FIELD_OPTIONS.find((opt) => opt.value === searchField)?.label || 'All Fields';
+      parts.push(`Search (${fieldLabel}): "${searchTerm.trim()}"`);
+    }
     return parts.length > 0 ? parts.join(' · ') : 'All Permanent Records';
   };
 
+  const activeSearchMeta =
+    SEARCH_FIELD_OPTIONS.find((opt) => opt.value === searchField) || SEARCH_FIELD_OPTIONS[0];
   const rowPadding = compactRows ? 'py-1.5' : 'py-2.5';
 
   return (
@@ -352,18 +370,50 @@ export function RecordsView({
         {/* Search & Filter Toolbar */}
         <div className="p-4 border-b border-slate-200 space-y-3">
           <div className="flex flex-col lg:flex-row gap-3 lg:items-center justify-between">
-            <div className="relative flex-1 max-w-xl">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <input
-                type="text"
-                value={searchTerm}
+            <div className="flex flex-1 max-w-2xl items-stretch gap-2">
+              <select
+                aria-label="Search field option"
+                value={searchField}
                 onChange={(e) => {
-                  setSearchTerm(e.target.value);
+                  setSearchField(e.target.value as SearchFieldOption);
                   setPage(1);
                 }}
-                placeholder="Search by LRN, last name, first name, section, or school year..."
-                className="w-full pl-9 pr-3 py-2 text-sm bg-slate-50 border border-slate-300 rounded-md focus:bg-white focus:outline-none focus:ring-2 focus:ring-school-900/20 focus:border-school-900 transition-colors"
-              />
+                className="px-2.5 py-2 text-xs font-medium bg-slate-50 border border-slate-300 rounded-md text-slate-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-school-900/20 focus:border-school-900 shrink-0 cursor-pointer"
+                title="Choose which field to search"
+              >
+                {SEARCH_FIELD_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+
+              <div className="relative flex-1 min-w-0">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={searchTerm}
+                  onChange={(e) => {
+                    setSearchTerm(e.target.value);
+                    setPage(1);
+                  }}
+                  placeholder={activeSearchMeta.placeholder}
+                  className="w-full pl-9 pr-8 py-2 text-sm bg-slate-50 border border-slate-300 rounded-md focus:bg-white focus:outline-none focus:ring-2 focus:ring-school-900/20 focus:border-school-900 transition-colors"
+                />
+                {searchTerm && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearchTerm('');
+                      setPage(1);
+                    }}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700 rounded cursor-pointer"
+                    aria-label="Clear search text"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
