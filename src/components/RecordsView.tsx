@@ -175,27 +175,39 @@ export function RecordsView({
     [filtered, safePage, pageSize]
   );
 
-  const hasActiveFilters =
-    searchTerm.trim() !== '' ||
-    searchField !== 'all' ||
+  const hasDropdownFilters =
     filterSchoolYear !== 'all' ||
     filterGrade !== 'all' ||
     filterSection !== 'all' ||
     filterSex !== 'all' ||
     filterStatus !== 'all';
 
+  const hiddenMatchesCount = useMemo(() => {
+    if (!searchTerm.trim() || !hasDropdownFilters || filtered.length > 0) return 0;
+    return students.filter((s) => matchesStudentSearch(s, searchTerm, searchField)).length;
+  }, [students, searchTerm, searchField, hasDropdownFilters, filtered.length]);
+
+  const hasActiveFilters =
+    searchTerm.trim() !== '' ||
+    searchField !== 'all' ||
+    hasDropdownFilters;
+
   const maleCount = useMemo(() => filtered.filter((s) => s.sex === 'Male').length, [filtered]);
   const femaleCount = useMemo(() => filtered.filter((s) => s.sex === 'Female').length, [filtered]);
 
-  const resetFilters = () => {
-    setSearchTerm('');
-    setSearchField('all');
+  const clearDropdownFiltersOnly = () => {
     setFilterSchoolYear('all');
     setFilterGrade('all');
     setFilterSection('all');
     setFilterSex('all');
     setFilterStatus('all');
     setPage(1);
+  };
+
+  const resetFilters = () => {
+    setSearchTerm('');
+    setSearchField('all');
+    clearDropdownFiltersOnly();
   };
 
   const toggleSort = (field: SortField) => {
@@ -625,6 +637,8 @@ export function RecordsView({
                     <p className="text-xs text-slate-400 max-w-md mx-auto mb-6">
                       {students.length === 0
                         ? 'Upload your existing CSV, Excel, or PDF files to populate the archive, or add an individual learner.'
+                        : hiddenMatchesCount > 0
+                        ? `${hiddenMatchesCount.toLocaleString()} matching ${hiddenMatchesCount === 1 ? 'record is' : 'records are'} hidden by your active dropdown filters.`
                         : 'Try adjusting your search keywords or resetting active filters.'}
                     </p>
                     {students.length === 0 ? (
@@ -647,14 +661,25 @@ export function RecordsView({
                         </button>
                       </div>
                     ) : (
-                      <button
-                        type="button"
-                        onClick={resetFilters}
-                        className="inline-flex items-center gap-2 px-4 py-2 text-xs font-medium text-slate-200 bg-navy-800 border border-navy-600 rounded-md hover:bg-navy-750 cursor-pointer"
-                      >
-                        <RotateCcw className="w-4 h-4" />
-                        Reset Filters
-                      </button>
+                      <div className="flex flex-wrap items-center justify-center gap-2.5">
+                        {hiddenMatchesCount > 0 && (
+                          <button
+                            type="button"
+                            onClick={clearDropdownFiltersOnly}
+                            className="action-btn-teal inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white rounded-md cursor-pointer"
+                          >
+                            Show {hiddenMatchesCount.toLocaleString()} Match{hiddenMatchesCount === 1 ? '' : 'es'}
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={resetFilters}
+                          className="inline-flex items-center gap-2 px-4 py-2 text-xs font-medium text-slate-200 bg-navy-800 border border-navy-600 rounded-md hover:bg-navy-750 cursor-pointer"
+                        >
+                          <RotateCcw className="w-4 h-4" />
+                          Reset Filters
+                        </button>
+                      </div>
                     )}
                   </td>
                 </tr>

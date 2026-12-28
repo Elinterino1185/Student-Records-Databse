@@ -13,6 +13,7 @@ import {
   fetchStudentGrades,
   saveGradeEntry,
 } from '../services/recordsService';
+import { matchesStudentSearch } from '../utils/searchHelpers';
 import { formatFullName } from '../utils/studentHelpers';
 
 interface TranscriptsViewProps {
@@ -70,12 +71,10 @@ export function TranscriptsView({
   });
 
   const matchingStudents = useMemo(() => {
-    const q = search.trim().toLowerCase();
+    const q = search.trim();
     if (!q) return students.slice(0, 80);
     return students
-      .filter((s) =>
-        `${s.lrn} ${s.lastName} ${s.firstName} ${s.sectionAttended}`.toLowerCase().includes(q)
-      )
+      .filter((s) => matchesStudentSearch(s, q, 'all'))
       .slice(0, 80);
   }, [students, search]);
 

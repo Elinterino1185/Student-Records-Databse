@@ -1,5 +1,6 @@
 import {
   collection,
+  collectionGroup,
   deleteDoc,
   doc,
   getDoc,
@@ -559,6 +560,29 @@ export async function deleteGradeEntry(
 // ---------------------------------------------------------------------------
 // Supporting Documents Subcollection (SHA-256 metadata + versions)
 // ---------------------------------------------------------------------------
+
+export interface GlobalSupportingDocument extends SupportingDocument {
+  studentId: string;
+}
+
+export async function fetchAllSupportingDocuments(
+  maxDocs = 200
+): Promise<GlobalSupportingDocument[]> {
+  const path = 'documents (collection group)';
+  try {
+    const q = query(collectionGroup(db, 'documents'), limit(maxDocs));
+    const snap = await getDocs(q);
+    const list: GlobalSupportingDocument[] = snap.docs.map((d) => ({
+      id: d.id,
+      studentId: d.ref.parent.parent?.id || '',
+      ...(d.data() as Omit<SupportingDocument, 'id'>),
+    }));
+    list.sort((a, b) => (b.createdAt?.seconds ?? 0) - (a.createdAt?.seconds ?? 0));
+    return list;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
 
 export async function fetchStudentDocuments(studentId: string): Promise<SupportingDocument[]> {
   const path = `${STUDENTS_COL}/${studentId}/documents`;

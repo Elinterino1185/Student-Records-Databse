@@ -50,6 +50,7 @@ interface ImportViewProps {
   importLogs: ImportLog[];
   preferences: AppPreferences;
   onImportComplete: () => Promise<void>;
+  onOpenRecords?: () => void;
 }
 
 interface ScannedFile {
@@ -198,6 +199,7 @@ export function ImportView({
   importLogs,
   preferences,
   onImportComplete,
+  onOpenRecords,
 }: ImportViewProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const folderInputRef = useRef<HTMLInputElement>(null);
@@ -868,14 +870,25 @@ export function ImportView({
         )}
 
         {resultSummary && (
-          <div className="mt-4 p-4 rounded-md bg-emerald-950/40 border border-emerald-500/35 flex items-start gap-3 text-sm text-emerald-200">
-            <CheckCircle2 className="w-5 h-5 shrink-0 mt-0.5 text-emerald-400" />
-            <div>
-              <p className="font-semibold">Batch import finished successfully</p>
-              <p className="text-xs text-emerald-300 mt-1 tabular-nums">
-                {resultSummary.importedCount} added · {resultSummary.updatedCount} updated · {resultSummary.skippedCount} skipped · {resultSummary.errorCount} invalid rows ignored
-              </p>
+          <div className="mt-4 p-4 rounded-md bg-emerald-950/40 border border-emerald-500/35 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-sm text-emerald-200">
+            <div className="flex items-start gap-3">
+              <CheckCircle2 className="w-5 h-5 shrink-0 mt-0.5 text-emerald-400" />
+              <div>
+                <p className="font-semibold">Batch import finished successfully</p>
+                <p className="text-xs text-emerald-300 mt-1 tabular-nums">
+                  {resultSummary.importedCount} added · {resultSummary.updatedCount} updated · {resultSummary.skippedCount} skipped · {resultSummary.errorCount} invalid rows ignored
+                </p>
+              </div>
             </div>
+            {onOpenRecords && (
+              <button
+                type="button"
+                onClick={onOpenRecords}
+                className="px-3.5 py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-500 rounded-md cursor-pointer whitespace-nowrap shrink-0 self-start sm:self-center"
+              >
+                View Student Records
+              </button>
+            )}
           </div>
         )}
       </div>

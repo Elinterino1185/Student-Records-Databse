@@ -343,6 +343,11 @@ service cloud.firestore {
       }
     }
 
+    // Collection-group listing of supporting documents across all students
+    match /{path=**}/documents/{docId} {
+      allow list: if isVerified() && isAuthorizedRegistrar();
+    }
+
     // Immutable Append-Only Audit Log
     match /auditLogs/{logId} {
       allow get: if isVerified() && isValidId(logId) && isAuthorizedRegistrar();

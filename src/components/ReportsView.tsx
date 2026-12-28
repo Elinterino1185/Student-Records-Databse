@@ -8,6 +8,7 @@ import {
   formatFullName,
   gradeSortValue,
 } from '../utils/studentHelpers';
+import { matchesStudentSearch } from '../utils/searchHelpers';
 import { SchoolSeal } from './SchoolSeal';
 
 export type ReportMode = 'masterlist' | 'individual' | 'summary';
@@ -83,12 +84,10 @@ export function ReportsView({
   }, [usePresetFilter, initialFilterLabel, selectedSchoolYear, selectedGrade, selectedSection]);
 
   const matchingStudents = useMemo(() => {
-    const q = studentSearch.trim().toLowerCase();
+    const q = studentSearch.trim();
     if (!q) return students.slice(0, 60);
     return students
-      .filter((s) =>
-        `${s.lrn} ${s.lastName} ${s.firstName} ${s.sectionAttended}`.toLowerCase().includes(q)
-      )
+      .filter((s) => matchesStudentSearch(s, q, 'all'))
       .slice(0, 60);
   }, [students, studentSearch]);
 

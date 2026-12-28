@@ -149,6 +149,8 @@ function RegistrarWorkspace() {
   const [modalOpen, setModalOpen] = useState(false);
   const [editingRecord, setEditingRecord] = useState<StudentRecord | null>(null);
   const [quickSearchOpen, setQuickSearchOpen] = useState(false);
+  const [quickSearchSeed, setQuickSearchSeed] = useState('');
+  const [docsCacheVersion, setDocsCacheVersion] = useState(0);
   const [quickViewRecord, setQuickViewRecord] = useState<StudentRecord | null>(null);
   const [softDeleteTarget, setSoftDeleteTarget] = useState<StudentRecord | null>(null);
   const [deletingBusy, setDeletingBusy] = useState(false);
@@ -156,6 +158,16 @@ function RegistrarWorkspace() {
     key: number;
     query: string;
     field: SearchFieldOption;
+  } | null>(null);
+  const [documentsSearch, setDocumentsSearch] = useState<{
+    key: number;
+    query: string;
+    scope?: 'all' | 'student';
+  } | null>(null);
+  const [auditNav, setAuditNav] = useState<{
+    key: number;
+    tab: 'logs' | 'deleted';
+    query?: string;
   } | null>(null);
 
   const [reportContext, setReportContext] = useState<{
@@ -215,6 +227,7 @@ function RegistrarWorkspace() {
         setCachedSchoolLogo(config.logoUrl || '');
         setImportLogs(logs);
         setAuditLogs(audit);
+        setDocsCacheVersion((v) => v + 1);
 
         if (role === 'admin') {
           const [staff, reqs] = await Promise.all([
@@ -303,6 +316,7 @@ function RegistrarWorkspace() {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
+        setQuickSearchSeed(directorySearch?.query || '');
         setQuickSearchOpen((prev) => !prev);
       }
     };
@@ -872,19 +886,52 @@ function RegistrarWorkspace() {
                 Back to Workspace
               </button>
             )}
-            <button
-              type="button"
-              onClick={() => setQuickSearchOpen(true)}
-              className="inline-flex items-center gap-2 px-3 py-1.5 text-xs font-medium text-slate-300 bg-[#162434] border border-[#273a4f] rounded-md hover:bg-[#1c2e42] hover:text-white transition-colors cursor-pointer whitespace-nowrap shrink-0"
-              title="Quick search learners (Ctrl+K)"
-              aria-label="Search student records"
-            >
-              <Search className="w-3.5 h-3.5 text-cyan-400" />
-              <span className="hidden md:inline">Search Student...</span>
-              <kbd className="hidden lg:inline-block px-1.5 py-0.5 text-[10px] font-mono text-slate-400 bg-[#0e1722] border border-[#25374a] rounded">
-                Ctrl+K
-              </kbd>
-            </button>
+            <div className="relative inline-flex items-center">
+              <button
+                type="button"
+                onClick={() => {
+                  setQuickSearchSeed('');
+                  setQuickSearchOpen(true);
+                }}
+                className="md:hidden inline-flex items-center justify-center p-2 text-slate-300 bg-[#162434] border border-[#273a4f] rounded-md hover:bg-[#1c2e42] hover:text-white cursor-pointer"
+                title="Search anything (Ctrl+K)"
+                aria-label="Search archive"
+              >
+                <Search className="w-4 h-4 text-cyan-400" />
+              </button>
+              <div className="hidden md:flex items-center gap-2 px-2.5 py-1.5 bg-[#162434] border border-[#273a4f] rounded-md focus-within:border-cyan-500/60 focus-within:ring-1 focus-within:ring-cyan-500/40 transition-colors">
+                <Search className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+                <input
+                  type="text"
+                  value={quickSearchSeed}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setQuickSearchSeed(val);
+                    if (!quickSearchOpen) setQuickSearchOpen(true);
+                  }}
+                  onFocus={() => {
+                    if (!quickSearchOpen && quickSearchSeed.trim()) {
+                      setQuickSearchOpen(true);
+                    }
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === 'ArrowDown') {
+                      e.preventDefault();
+                      setQuickSearchOpen(true);
+                    }
+                  }}
+                  placeholder="Search anything..."
+                  aria-label="Search students, files, imports, or records"
+                  className="w-36 lg:w-48 text-xs bg-transparent text-white placeholder:text-slate-400 focus:outline-none"
+                />
+                <kbd
+                  onClick={() => setQuickSearchOpen(true)}
+                  className="hidden lg:inline-block px-1.5 py-0.5 text-[10px] font-mono text-slate-400 bg-[#0e1722] border border-[#25374a] rounded cursor-pointer shrink-0"
+                >
+                  Ctrl+K
+                </kbd>
+              </div>
+            </div>
             <button
               type="button"
               onClick={() => loadWorkspaceData(accessState)}
@@ -1011,10 +1058,16 @@ function RegistrarWorkspace() {
               importLogs={importLogs}
               preferences={preferences}
               initialSubTab={documentsSubTab}
+              externalSearch={documentsSearch}
               onSelectStudent={(s) => setSelectedStudentId(s.id)}
+              onOpenStudentWorkspace={openLearnerWorkspace}
+              onOpenRecords={() => navigateTo('records')}
               onImportComplete={() => loadWorkspaceData(accessState)}
               onNotify={notifyTyped}
-              onAuditChanged={() => void refreshAuditLogs()}
+              onAuditChanged={() => {
+                setDocsCacheVersion((v) => v + 1);
+                void refreshAuditLogs();
+              }}
             />
           ) : activeView === 'audit' ? (
             <AuditLogView
@@ -1022,6 +1075,7 @@ function RegistrarWorkspace() {
               deletedStudents={deletedStudents}
               isAdmin={isAdmin}
               loadingLogs={logsLoading}
+              externalNav={auditNav}
               onRefreshLogs={() => void refreshAuditLogs()}
               onRestoreStudent={handleRestoreStudent}
               onPurgeStudent={handlePurgeStudent}
@@ -1061,16 +1115,46 @@ function RegistrarWorkspace() {
       <QuickSearchModal
         open={quickSearchOpen}
         students={students}
-        initialQuery={directorySearch?.query || ''}
-        initialField={directorySearch?.field || 'all'}
+        deletedStudents={deletedStudents}
+        importLogs={importLogs}
+        auditLogs={auditLogs}
+        docsCacheVersion={docsCacheVersion}
+        initialQuery={quickSearchSeed}
+        initialField="all"
         onClose={() => setQuickSearchOpen(false)}
-        onViewDossier={(student) => openLearnerWorkspace(student)}
-        onEdit={handleOpenEdit}
-        onPrint={handlePrintSingle}
+        onViewDossier={(student) => {
+          setQuickSearchSeed('');
+          openLearnerWorkspace(student);
+        }}
+        onEdit={(student) => {
+          setQuickSearchSeed('');
+          handleOpenEdit(student);
+        }}
+        onPrint={(student) => {
+          setQuickSearchSeed('');
+          handlePrintSingle(student);
+        }}
         onApplyToDirectory={(query, field) => {
+          setQuickSearchSeed(query);
           setDirectorySearch({ key: Date.now(), query, field });
           setWorkspaceStudentId(null);
           navigateTo('records');
+        }}
+        onOpenDocuments={({ subTab, query = '', student }) => {
+          setQuickSearchSeed('');
+          if (student) setSelectedStudentId(student.id);
+          setDocumentsSubTab(subTab);
+          setDocumentsSearch({
+            key: Date.now(),
+            query,
+            scope: student ? 'student' : 'all',
+          });
+          navigateTo('documents');
+        }}
+        onOpenAuditLog={({ tab, query = '' }) => {
+          setQuickSearchSeed('');
+          setAuditNav({ key: Date.now(), tab, query });
+          navigateTo('audit');
         }}
       />
 

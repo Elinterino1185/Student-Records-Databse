@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Archive,
   History,
@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { AuditAction, AuditLogEntry, StudentRecord } from '../types';
 import { formatShortTimestamp } from '../utils/documentStore';
+import { matchesStudentSearch, matchesTextTokens } from '../utils/searchHelpers';
 import { formatFullName } from '../utils/studentHelpers';
 
 interface AuditLogViewProps {
@@ -17,6 +18,7 @@ interface AuditLogViewProps {
   deletedStudents: StudentRecord[];
   isAdmin: boolean;
   loadingLogs: boolean;
+  externalNav?: { key: number; tab: 'logs' | 'deleted'; query?: string } | null;
   onRefreshLogs: () => void;
   onRestoreStudent: (student: StudentRecord) => Promise<void>;
   onPurgeStudent: (student: StudentRecord) => Promise<void>;
@@ -55,6 +57,7 @@ export function AuditLogView({
   deletedStudents,
   isAdmin,
   loadingLogs,
+  externalNav,
   onRefreshLogs,
   onRestoreStudent,
   onPurgeStudent,
@@ -64,16 +67,31 @@ export function AuditLogView({
   const [actionFilter, setActionFilter] = useState<string>('all');
   const [busyId, setBusyId] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (!externalNav) return;
+    setTab(externalNav.tab);
+    if (externalNav.query !== undefined) {
+      setSearch(externalNav.query);
+    }
+  }, [externalNav]);
+
   const filteredLogs = useMemo(() => {
-    const q = search.trim().toLowerCase();
+    const q = search.trim();
     return auditLogs.filter((entry) => {
       if (actionFilter !== 'all' && entry.action !== actionFilter) return false;
       if (!q) return true;
-      return `${entry.entityLabel} ${entry.summary} ${entry.actorName} ${entry.entityId}`
-        .toLowerCase()
-        .includes(q);
+      return matchesTextTokens(
+        `${entry.action.replace(/_/g, ' ')} ${entry.entityLabel} ${entry.summary} ${entry.actorName} ${entry.entityId}`,
+        q
+      );
     });
   }, [auditLogs, search, actionFilter]);
+
+  const filteredDeleted = useMemo(() => {
+    const q = search.trim();
+    if (!q) return deletedStudents;
+    return deletedStudents.filter((s) => matchesStudentSearch(s, q, 'all'));
+  }, [deletedStudents, search]);
 
   const handleRestore = async (s: StudentRecord) => {
     setBusyId(s.id);
@@ -233,24 +251,47 @@ export function AuditLogView({
               </p>
             </div>
           ) : (
-            <div className="overflow-x-auto archive-scroll">
-              <table className="w-full text-left border-collapse text-xs">
-                <thead>
-                  <tr className="bg-navy-800/80 border-b border-navy-700 text-slate-300 font-semibold">
-                    <th className="px-4 py-2.5">LRN</th>
-                    <th className="px-4 py-2.5">Learner Name</th>
-                    <th className="px-4 py-2.5">Last Grade &amp; Section</th>
-                    <th className="px-4 py-2.5">Deleted By</th>
-                    <th className="px-4 py-2.5">Deleted At</th>
-                    <th className="px-4 py-2.5 text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-navy-700/60">
-                  {deletedStudents.map((s) => (
-                    <tr key={s.id} className="hover:bg-navy-800/40">
-                      <td className="px-4 py-2.5 font-mono text-slate-300">{s.lrn}</td>
-                      <td className="px-4 py-2.5 text-white font-semibold">{formatFullName(s)}</td>
-                      <td className="px-4 py-2.5 text-slate-300">
+            <div>
+              <div className="px-5 py-3 border-b border-navy-700 flex items-center gap-2.5">
+                <div className="relative flex-1 min-w-[200px] max-w-sm">
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                    placeholder="Filter soft-deleted records..."
+                    className="w-full pl-8 pr-3 py-1.5 text-xs bg-navy-900 border border-navy-600 rounded-md text-slate-200 focus:outline-none focus:ring-2 focus:ring-cyan-500/40"
+                  />
+                </div>
+                <span className="text-[11px] font-mono text-slate-400 tabular-nums ml-auto">
+                  {filteredDeleted.length} of {deletedStudents.length}
+                </span>
+              </div>
+              <div className="overflow-x-auto archive-scroll">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="bg-navy-800/80 border-b border-navy-700 text-slate-300 font-semibold">
+                      <th className="px-4 py-2.5">LRN</th>
+                      <th className="px-4 py-2.5">Learner Name</th>
+                      <th className="px-4 py-2.5">Last Grade &amp; Section</th>
+                      <th className="px-4 py-2.5">Deleted By</th>
+                      <th className="px-4 py-2.5">Deleted At</th>
+                      <th className="px-4 py-2.5 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-navy-700/60">
+                    {filteredDeleted.length === 0 ? (
+                      <tr>
+                        <td colSpan={6} className="px-4 py-10 text-center text-slate-400">
+                          No soft-deleted records match your search.
+                        </td>
+                      </tr>
+                    ) : (
+                      filteredDeleted.map((s) => (
+                        <tr key={s.id} className="hover:bg-navy-800/40">
+                          <td className="px-4 py-2.5 font-mono text-slate-300">{s.lrn}</td>
+                          <td className="px-4 py-2.5 text-white font-semibold">{formatFullName(s)}</td>
+                          <td className="px-4 py-2.5 text-slate-300">
                         {s.gradeLevel} · {s.sectionAttended}
                       </td>
                       <td className="px-4 py-2.5 text-slate-400">{s.deletedByName || '—'}</td>
@@ -281,11 +322,13 @@ export function AuditLogView({
                             </button>
                           )}
                         </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
             </div>
           )}
         </div>

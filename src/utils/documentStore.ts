@@ -90,6 +90,22 @@ export async function deleteLocalDocumentBlob(
   }
 }
 
+export async function listLocalDocumentKeys(): Promise<Set<string>> {
+  try {
+    const db = await openBlobDb();
+    const keys = await new Promise<IDBValidKey[]>((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readonly');
+      const req = tx.objectStore(STORE_NAME).getAllKeys();
+      req.onsuccess = () => resolve(req.result || []);
+      req.onerror = () => reject(req.error || new Error('Failed to list local documents.'));
+    });
+    db.close();
+    return new Set(keys.map((k) => String(k)));
+  } catch {
+    return new Set();
+  }
+}
+
 export async function computeSha256Hex(file: File | Blob): Promise<string> {
   const buffer = await file.arrayBuffer();
   if (typeof crypto !== 'undefined' && crypto.subtle) {
