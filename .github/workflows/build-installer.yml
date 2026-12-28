@@ -40,8 +40,40 @@ jobs:
       - name: Install web dependencies
         run: npm install --legacy-peer-deps --no-audit --no-fund --prefer-offline
 
+      - name: Set build version metadata
+        id: meta
+        shell: bash
+        run: |
+          echo "APP_VERSION=1.0.${GITHUB_RUN_NUMBER}" >> "$GITHUB_ENV"
+          echo "BUILD_TIME=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_ENV"
+
       - name: Build web application
+        env:
+          VITE_APP_VERSION: ${{ env.APP_VERSION }}
+          VITE_BUILD_COMMIT: ${{ github.sha }}
+          VITE_BUILD_TIME: ${{ env.BUILD_TIME }}
+          VITE_GITHUB_REPO: ${{ github.repository }}
         run: npm run build
+
+      - name: Package web build for in-app updates
+        shell: pwsh
+        run: |
+          Compress-Archive -Path dist\* -DestinationPath tnhs-web-build.zip -Force
+
+      - name: Publish in-app update bundle (latest-web)
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest-web
+          target_commitish: ${{ github.sha }}
+          name: Latest Web Build (${{ env.APP_VERSION }})
+          body: |
+            In-app update bundle for Tinawagan NHS Student Records (${{ env.APP_VERSION }}, commit ${{ github.sha }}).
+            The desktop app's Settings -> App Updates -> Check for Updates downloads the latest build from here without reinstalling the .exe.
+          files: |
+            dist/version.json
+            tnhs-web-build.zip
+          make_latest: false
 
       - name: Prepare isolated Electron packaging directory
         shell: bash
@@ -50,7 +82,7 @@ jobs:
           cp -r dist desktop-build/dist
           cp -r electron desktop-build/electron
           cp electron-builder.json desktop-build/electron-builder.json
-          node -e 'require("fs").writeFileSync("desktop-build/package.json", JSON.stringify({name:"tnhs-student-records",productName:"TNHS Student Records",version:"1.0.0",private:true,description:"Permanent scholastic records archive for Tinawagan National High School",author:"Tinawagan National High School",main:"electron/main.cjs",dependencies:{}}, null, 2))'
+          node -e 'require("fs").writeFileSync("desktop-build/package.json", JSON.stringify({name:"tnhs-student-records",productName:"TNHS Student Records",version:process.env.APP_VERSION||"1.0.0",private:true,description:"Permanent scholastic records archive for Tinawagan National High School",author:"Tinawagan National High School",main:"electron/main.cjs",dependencies:{}}, null, 2))'
 
       - name: Install Electron and builder
         working-directory: desktop-build

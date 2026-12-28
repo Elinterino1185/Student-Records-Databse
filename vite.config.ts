@@ -6,7 +6,18 @@ import {defineConfig} from 'vite';
 import {VitePWA} from 'vite-plugin-pwa';
 
 export default defineConfig(() => {
+  const buildVersion = process.env.VITE_APP_VERSION || '1.0.0-dev';
+  const buildCommit = (process.env.VITE_BUILD_COMMIT || 'local').slice(0, 7);
+  const builtAt = process.env.VITE_BUILD_TIME || new Date().toISOString();
+  const githubRepo = process.env.VITE_GITHUB_REPO || '';
+
   return {
+    define: {
+      __APP_VERSION__: JSON.stringify(buildVersion),
+      __BUILD_COMMIT__: JSON.stringify(buildCommit),
+      __BUILD_TIME__: JSON.stringify(builtAt),
+      __GITHUB_REPO__: JSON.stringify(githubRepo),
+    },
     plugins: [
       react(),
       tailwindcss(),
@@ -86,7 +97,7 @@ export default defineConfig(() => {
       }),
       // Copies src/assets into dist/ so root-relative URLs like
       // "/src/assets/images/..." (e.g. generate_image output) still resolve
-      // in production builds. Do not remove.
+      // in production builds, and writes dist/version.json for in-app updates.
       {
         name: 'copy-unbundled-src-assets',
         apply: 'build',
@@ -99,6 +110,21 @@ export default defineConfig(() => {
           const distAssets = path.resolve(distDir, 'src/assets');
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
             fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
+          }
+          if (fs.existsSync(distDir)) {
+            fs.writeFileSync(
+              path.join(distDir, 'version.json'),
+              JSON.stringify(
+                {
+                  version: buildVersion,
+                  commit: buildCommit,
+                  builtAt,
+                  githubRepo,
+                },
+                null,
+                2
+              )
+            );
           }
         },
       },

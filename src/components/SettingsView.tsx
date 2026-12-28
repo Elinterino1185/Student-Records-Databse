@@ -1,12 +1,16 @@
 import { ChangeEvent, FormEvent, useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
+  ArrowUpCircle,
   Check,
+  CheckCircle2,
   Database,
   Download,
+  ExternalLink,
   FileSpreadsheet,
   ImagePlus,
   MonitorDown,
+  RefreshCw,
   RotateCcw,
   Save,
   SlidersHorizontal,
@@ -27,6 +31,16 @@ import {
 } from '../types';
 import { exportStudentsToCSV, exportStudentsToXLSX } from '../utils/studentHelpers';
 import { processSchoolLogoFile } from '../utils/logoHelper';
+import {
+  applyLatestBuild,
+  checkForLatestBuild,
+  CurrentBuildInfo,
+  formatBuildDate,
+  getCurrentBuildInfo,
+  normalizeRepoSlug,
+  saveUpdateRepo,
+  UpdateCheckOutcome,
+} from '../utils/appUpdater';
 import { SchoolSeal } from './SchoolSeal';
 
 interface SettingsViewProps {
@@ -44,7 +58,7 @@ interface SettingsViewProps {
   onSeedSample: () => Promise<void>;
 }
 
-type SettingsTab = 'school' | 'preferences' | 'staff' | 'backup';
+type SettingsTab = 'school' | 'preferences' | 'staff' | 'backup' | 'updates';
 
 export function SettingsView({
   schoolConfig,
@@ -71,6 +85,15 @@ export function SettingsView({
   const [seeding, setSeeding] = useState(false);
   const logoInputRef = useRef<HTMLInputElement>(null);
 
+  const [buildInfo, setBuildInfo] = useState<CurrentBuildInfo | null>(null);
+  const [repoInput, setRepoInput] = useState('');
+  const [repoSavedNotice, setRepoSavedNotice] = useState(false);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [installingUpdate, setInstallingUpdate] = useState(false);
+  const [updateOutcome, setUpdateOutcome] = useState<UpdateCheckOutcome | null>(null);
+  const [updateError, setUpdateError] = useState<string | null>(null);
+  const [updateDoneMessage, setUpdateDoneMessage] = useState<string | null>(null);
+
   useEffect(() => {
     setForm(schoolConfig);
   }, [schoolConfig]);
@@ -78,6 +101,13 @@ export function SettingsView({
   useEffect(() => {
     setPrefsForm(preferences);
   }, [preferences]);
+
+  useEffect(() => {
+    void getCurrentBuildInfo().then((info) => {
+      setBuildInfo(info);
+      setRepoInput((prev) => prev || info.githubRepo);
+    });
+  }, []);
 
   const handleLogoFileSelected = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -153,6 +183,65 @@ export function SettingsView({
     }
   };
 
+  const handleSaveRepoSetting = (e: FormEvent) => {
+    e.preventDefault();
+    setUpdateError(null);
+    const normalized = saveUpdateRepo(repoInput);
+    if (repoInput.trim() && !normalized) {
+      setUpdateError('Enter a valid GitHub repository in owner/repo format (for example, school/tnhs-records).');
+      return;
+    }
+    setRepoInput(normalized);
+    setRepoSavedNotice(true);
+    setTimeout(() => setRepoSavedNotice(false), 2500);
+  };
+
+  const handleCheckUpdates = async () => {
+    setCheckingUpdate(true);
+    setUpdateError(null);
+    setUpdateDoneMessage(null);
+    setUpdateOutcome(null);
+    try {
+      const normalized = repoInput.trim() ? normalizeRepoSlug(repoInput) : '';
+      if (repoInput.trim() && !normalized) {
+        throw new Error(
+          'Enter a valid GitHub repository in owner/repo format (or paste its GitHub URL).'
+        );
+      }
+      if (normalized) {
+        saveUpdateRepo(normalized);
+        setRepoInput(normalized);
+      }
+      const outcome = await checkForLatestBuild(normalized || undefined);
+      setUpdateOutcome(outcome);
+      if (outcome.repo && !repoInput.trim()) {
+        setRepoInput(outcome.repo);
+      }
+    } catch (err) {
+      setUpdateError(err instanceof Error ? err.message : 'Unable to check for updates.');
+    } finally {
+      setCheckingUpdate(false);
+    }
+  };
+
+  const handleInstallUpdate = async () => {
+    if (!updateOutcome) return;
+    setInstallingUpdate(true);
+    setUpdateError(null);
+    try {
+      await applyLatestBuild(updateOutcome);
+      setUpdateDoneMessage(
+        `Updated to build ${updateOutcome.latestVersion}. Reloading application...`
+      );
+      const refreshed = await getCurrentBuildInfo();
+      setBuildInfo(refreshed);
+    } catch (err) {
+      setUpdateError(err instanceof Error ? err.message : 'Failed to install update.');
+    } finally {
+      setInstallingUpdate(false);
+    }
+  };
+
   const pendingRequests = accessRequests.filter((r) => r.status === 'pending');
 
   const fieldClass =
@@ -161,17 +250,17 @@ export function SettingsView({
   return (
     <div className="space-y-6 max-w-4xl">
       {/* Settings Header & Section Tabs */}
-      <div className="bg-white border border-slate-200 rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="bg-white border border-slate-200 rounded-xl p-5 flex flex-col gap-4">
         <div>
           <h1 className="font-display text-xl font-semibold text-slate-900">
             Settings &amp; Configuration
           </h1>
           <p className="text-xs text-slate-500 mt-1">
-            Manage school letterhead details, registrar preferences, staff permissions, and archive backups.
+            Manage school letterhead details, registrar preferences, staff permissions, archive backups, and app updates.
           </p>
         </div>
 
-        <div className="inline-flex flex-wrap items-center gap-1 p-1 bg-slate-100 rounded-lg border border-slate-200">
+        <div className="inline-flex flex-wrap items-center gap-1 p-1 bg-slate-100 rounded-lg border border-slate-200 self-start">
           <button
             type="button"
             onClick={() => setActiveTab('school')}
@@ -222,6 +311,20 @@ export function SettingsView({
             }`}
           >
             Data &amp; Backup
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('updates')}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+              activeTab === 'updates'
+                ? 'bg-white text-slate-900 shadow-xs'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            App Updates
+            {updateOutcome?.updateAvailable && (
+              <span className="w-2 h-2 rounded-full bg-school-900" aria-hidden="true" />
+            )}
           </button>
         </div>
       </div>
@@ -757,16 +860,25 @@ export function SettingsView({
             </div>
           </div>
 
-          <div className="bg-white border border-slate-200 rounded-xl p-6 flex items-start gap-3">
-            <MonitorDown className="w-5 h-5 text-school-900 shrink-0 mt-0.5" />
-            <div>
-              <h3 className="font-display text-sm font-semibold text-slate-900">
-                Windows Desktop Installer (.exe) &amp; App Install
-              </h3>
-              <p className="text-xs text-slate-600 mt-1 leading-relaxed">
-                You can install this app directly from Chrome or Edge using the <strong>Install App</strong> button in the header/sidebar, or download a standalone Windows <code>.exe</code> Setup installer from GitHub: push your latest code to GitHub, open the repository&apos;s <strong>Actions</strong> tab, select <strong>Build Windows Installer</strong>, and download <strong>TNHS-Student-Records-Windows-Installer</strong>.
-              </p>
+          <div className="bg-white border border-slate-200 rounded-xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex items-start gap-3">
+              <MonitorDown className="w-5 h-5 text-school-900 shrink-0 mt-0.5" />
+              <div>
+                <h3 className="font-display text-sm font-semibold text-slate-900">
+                  Windows Desktop Installer (.exe) &amp; In-App Updates
+                </h3>
+                <p className="text-xs text-slate-600 mt-1 leading-relaxed">
+                  Once installed on Windows, you do not need to reinstall the <code>.exe</code> for new features—use the <strong>App Updates</strong> tab to download and apply the latest build directly inside the app.
+                </p>
+              </div>
             </div>
+            <button
+              type="button"
+              onClick={() => setActiveTab('updates')}
+              className="px-3.5 py-2 text-xs font-semibold text-school-900 bg-school-50 border border-school-200 rounded-md hover:bg-school-100 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            >
+              Check for Updates
+            </button>
           </div>
 
           <div className="bg-white border border-slate-200 rounded-xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -793,6 +905,172 @@ export function SettingsView({
                 ? 'Load 10 Sample Records'
                 : 'Add Sample Records'}
             </button>
+          </div>
+        </div>
+      )}
+
+      {/* Tab 5: App Updates (In-App Build Updater) */}
+      {activeTab === 'updates' && (
+        <div className="space-y-4">
+          <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="flex items-start gap-3">
+                <ArrowUpCircle className="w-5 h-5 text-school-900 shrink-0 mt-0.5" />
+                <div>
+                  <h2 className="font-display text-lg font-semibold text-slate-900">
+                    Software Updates
+                  </h2>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Download and apply the latest build directly inside the app without reinstalling the Windows <code>.exe</code> setup.
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={handleCheckUpdates}
+                disabled={checkingUpdate || installingUpdate}
+                className="inline-flex items-center justify-center gap-2 px-4 py-2 text-sm font-semibold text-white bg-school-900 rounded-md hover:bg-school-800 disabled:opacity-60 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <RefreshCw className={`w-4 h-4 ${checkingUpdate ? 'animate-spin' : ''}`} />
+                {checkingUpdate ? 'Checking...' : 'Check for Updates'}
+              </button>
+            </div>
+
+            {/* Current Running Build Metadata */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 p-4 bg-slate-50 border border-slate-200 rounded-lg text-xs">
+              <div>
+                <p className="text-slate-500">Environment</p>
+                <p className="font-semibold text-slate-900 mt-0.5">
+                  {buildInfo?.isDesktop ? 'Windows App (.exe)' : 'Web / Browser App'}
+                </p>
+              </div>
+              <div>
+                <p className="text-slate-500">Current Version</p>
+                <p className="font-mono font-semibold text-slate-900 mt-0.5 tabular-nums">
+                  {buildInfo?.version || '1.0.0'}
+                  {buildInfo?.commit ? ` (${buildInfo.commit})` : ''}
+                </p>
+              </div>
+              <div>
+                <p className="text-slate-500">Build Date</p>
+                <p className="font-medium text-slate-900 mt-0.5 tabular-nums">
+                  {buildInfo?.builtAt ? formatBuildDate(buildInfo.builtAt) : 'Local build'}
+                </p>
+              </div>
+              <div>
+                <p className="text-slate-500">Bundle Source</p>
+                <p className="font-medium text-slate-900 mt-0.5">
+                  {buildInfo?.updateSource === 'in-app'
+                    ? 'In-App Updated'
+                    : buildInfo?.updateSource === 'bundled'
+                    ? 'Bundled in .exe'
+                    : 'Live Web Server'}
+                </p>
+              </div>
+            </div>
+
+            {/* Update Check Result Banner */}
+            {updateError && (
+              <div className="p-4 rounded-lg border border-red-200 bg-red-50 flex items-start gap-2.5 text-sm text-red-800">
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                <div className="space-y-1 text-xs leading-relaxed">
+                  <p className="font-semibold text-sm">{updateError}</p>
+                  {repoInput && normalizeRepoSlug(repoInput) && (
+                    <p>
+                      Verify releases at{' '}
+                      <a
+                        href={`https://github.com/${normalizeRepoSlug(repoInput)}/actions`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 underline font-semibold"
+                      >
+                        GitHub Actions
+                        <ExternalLink className="w-3 h-3" />
+                      </a>
+                      .
+                    </p>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {updateDoneMessage && (
+              <div className="p-4 rounded-lg border border-emerald-200 bg-emerald-50 flex items-center gap-2.5 text-sm text-emerald-900">
+                <CheckCircle2 className="w-5 h-5 text-emerald-700 shrink-0" />
+                <span>{updateDoneMessage}</span>
+              </div>
+            )}
+
+            {updateOutcome && !updateError && !updateDoneMessage && (
+              updateOutcome.updateAvailable ? (
+                <div className="p-4 rounded-lg border border-school-200 bg-school-50/70 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div className="space-y-1">
+                    <p className="text-sm font-semibold text-school-950">
+                      New build available: {updateOutcome.latestVersion}
+                      {updateOutcome.latestCommit ? ` (${updateOutcome.latestCommit})` : ''}
+                    </p>
+                    <p className="text-xs text-slate-600 tabular-nums">
+                      Built {formatBuildDate(updateOutcome.latestBuiltAt)} · Ready to install without reinstalling the .exe
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleInstallUpdate}
+                    disabled={installingUpdate}
+                    className="inline-flex items-center justify-center gap-2 px-4 py-2 text-sm font-semibold text-white bg-school-900 rounded-md hover:bg-school-800 disabled:opacity-60 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                  >
+                    <Download className="w-4 h-4" />
+                    {installingUpdate ? 'Downloading & Installing...' : 'Install Update & Reload'}
+                  </button>
+                </div>
+              ) : (
+                <div className="p-4 rounded-lg border border-emerald-200 bg-emerald-50/70 flex items-center gap-2.5 text-sm text-emerald-900">
+                  <CheckCircle2 className="w-5 h-5 text-emerald-700 shrink-0" />
+                  <div>
+                    <p className="font-semibold">You are running the latest build</p>
+                    <p className="text-xs text-emerald-800 mt-0.5 tabular-nums">
+                      Version {updateOutcome.currentVersion}
+                      {updateOutcome.currentCommit ? ` · Commit ${updateOutcome.currentCommit}` : ''}
+                    </p>
+                  </div>
+                </div>
+              )
+            )}
+
+            {/* GitHub Repository Update Source Setting */}
+            <form onSubmit={handleSaveRepoSetting} className="pt-4 border-t border-slate-100 space-y-2">
+              <div className="flex items-center justify-between">
+                <label htmlFor="update-repo-input" className="block text-xs font-medium text-slate-700">
+                  GitHub Repository Source (for Desktop .exe In-App Updates)
+                </label>
+                {repoSavedNotice && (
+                  <span className="inline-flex items-center gap-1 text-xs font-medium text-school-900">
+                    <Check className="w-3.5 h-3.5" />
+                    Saved
+                  </span>
+                )}
+              </div>
+              <div className="flex flex-col sm:flex-row gap-2">
+                <input
+                  id="update-repo-input"
+                  type="text"
+                  value={repoInput}
+                  onChange={(e) => setRepoInput(e.target.value)}
+                  placeholder="username/repository-name or https://github.com/username/repo"
+                  className={`${fieldClass} font-mono text-xs flex-1`}
+                />
+                <button
+                  type="submit"
+                  className="px-4 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  Save Source
+                </button>
+              </div>
+              <p className="text-[11px] text-slate-500 leading-relaxed">
+                Automatically pre-configured when the app is built via GitHub Actions. When you push updates to <code>main</code>, GitHub publishes a lightweight web bundle so clicking <strong>Check for Updates</strong> updates your installed desktop app in seconds.
+              </p>
+            </form>
           </div>
         </div>
       )}
