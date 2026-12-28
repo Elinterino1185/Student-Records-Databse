@@ -5,6 +5,7 @@ import {
   AlertCircle,
   CheckCircle2,
   Download,
+  Eye,
   FileSpreadsheet,
   FileText,
   FolderOpen,
@@ -42,6 +43,7 @@ import {
   parseWorkbookSheetSmart,
 } from '../utils/fileAutoFill';
 import { batchImportStudents } from '../services/recordsService';
+import { FilePreviewModal } from './FilePreviewModal';
 
 interface ImportViewProps {
   existingLrns: Set<string>;
@@ -221,6 +223,7 @@ export function ImportView({
     skippedCount: number;
     errorCount: number;
   } | null>(null);
+  const [previewModalOpen, setPreviewModalOpen] = useState(false);
 
   const applyParsedRows = (rows: Record<string, unknown>[], labelName: string) => {
     const cleaned = rows
@@ -254,11 +257,12 @@ export function ImportView({
   const loadExcelSheet = (
     wb: XLSX.WorkBook,
     sheetName: string,
-    pathHints?: { schoolYear?: string; gradeLevel?: string }
+    pathHints?: { schoolYear?: string; gradeLevel?: string },
+    currentFileName?: string
   ) => {
     const sheet = wb.Sheets[sheetName];
     if (!sheet) return;
-    const parsed = parseWorkbookSheetSmart(sheet, pathHints);
+    const parsed = parseWorkbookSheetSmart(sheet, pathHints, currentFileName);
     setSelectedSheet(sheetName);
     if (parsed.metadata.schoolYear) setDefaultSchoolYear(parsed.metadata.schoolYear);
     if (parsed.metadata.gradeLevel) setDefaultGradeLevel(parsed.metadata.gradeLevel);
@@ -336,7 +340,7 @@ export function ImportView({
           }
           setWorkbook(wb);
           setSheetNames(wb.SheetNames);
-          loadExcelSheet(wb, wb.SheetNames[0], pathHints);
+          loadExcelSheet(wb, wb.SheetNames[0], pathHints, file.name);
         } catch (err) {
           setParseError(err instanceof Error ? err.message : 'Unable to read Excel file.');
         } finally {
@@ -446,7 +450,7 @@ export function ImportView({
             for (const sName of wb.SheetNames) {
               const sheet = wb.Sheets[sName];
               if (!sheet) continue;
-              const parsed = parseWorkbookSheetSmart(sheet, pathHints);
+              const parsed = parseWorkbookSheetSmart(sheet, pathHints, file.name);
               combinedRows.push(...parsed.rows);
             }
           }
@@ -895,9 +899,20 @@ export function ImportView({
           <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
             <div className="p-5 border-b border-slate-200 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
               <div>
-                <h3 className="font-display text-base font-semibold text-slate-900">
-                  2. Review &amp; Commit Import
-                </h3>
+                <div className="flex items-center gap-2.5">
+                  <h3 className="font-display text-base font-semibold text-slate-900">
+                    2. Review &amp; Commit Import
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={() => setPreviewModalOpen(true)}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold text-school-900 bg-school-50 border border-school-200 rounded-md hover:bg-school-100 transition-colors cursor-pointer"
+                    title="View uploaded raw file contents and columns"
+                  >
+                    <Eye className="w-3.5 h-3.5" />
+                    View File ({fileName || 'Uploaded Source'})
+                  </button>
+                </div>
                 <p className="text-xs text-slate-600 mt-1 tabular-nums">
                   {stats.total.toLocaleString()} total rows · {stats.readyCount.toLocaleString()} ready to save · {stats.dupDbCount.toLocaleString()} already in database · {stats.invalidCount.toLocaleString()} need attention
                   {stats.dupFileCount > 0 && ` · ${stats.dupFileCount} duplicate rows inside upload`}
@@ -1068,6 +1083,15 @@ export function ImportView({
           </div>
         )}
       </div>
+
+      {/* Raw File Preview Modal */}
+      <FilePreviewModal
+        open={previewModalOpen}
+        fileName={fileName}
+        headers={headers}
+        rawRows={rawRows}
+        onClose={() => setPreviewModalOpen(false)}
+      />
     </div>
   );
 }

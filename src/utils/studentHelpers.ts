@@ -278,28 +278,137 @@ export function autoMapHeaders(headers: string[]): Record<keyof StudentFormInput
   const normalized = headers.map((h) => ({
     raw: h,
     clean: h.toLowerCase().replace(/[^a-z0-9]/g, ''),
+    full: h.toLowerCase(),
   }));
 
   const findMatch = (patterns: RegExp[]): string => {
     for (const pat of patterns) {
-      const hit = normalized.find((item) => pat.test(item.clean) && !Object.values(mapping).includes(item.raw));
+      const hit = normalized.find(
+        (item) =>
+          (pat.test(item.clean) || pat.test(item.full)) &&
+          !Object.values(mapping).includes(item.raw)
+      );
       if (hit) return hit.raw;
     }
     return '';
   };
 
-  mapping.lrn = findMatch([/^lrn$/, /learnerinformationsystem/, /^lis/, /lrn/, /learnerid/, /studentid/]);
-  mapping.lastName = findMatch([/^lastname$/, /^surname$/, /^familyname$/, /lastname/, /surname/]);
-  mapping.firstName = findMatch([/^firstname$/, /^givenname$/, /firstname/, /givenname/]);
-  mapping.middleName = findMatch([/^middlename$/, /^middleinitial$/, /^mi$/, /middle/]);
-  mapping.nameExtension = findMatch([/^nameextension$/, /^extension$/, /^ext$/, /^suffix$/, /extension/, /suffix/]);
-  mapping.dateOfBirth = findMatch([/^dateofbirth$/, /^birthdate$/, /^dob$/, /^birthday$/, /birth/, /dob/]);
-  mapping.sex = findMatch([/^sex$/, /^gender$/, /sex/, /gender/]);
-  mapping.lastSchoolYear = findMatch([/^lastschoolyear$/, /^schoolyear$/, /^sy$/, /schoolyear/, /lastsy/]);
-  mapping.gradeLevel = findMatch([/^gradelevel$/, /^grade$/, /^yearlevel$/, /grade/, /yearlevel/]);
-  mapping.sectionAttended = findMatch([/^sectionattended$/, /^section$/, /^classsection$/, /section/]);
-  mapping.status = findMatch([/^status$/, /recordstatus/, /archivestatus/, /status/]);
-  mapping.remarks = findMatch([/^remarks$/, /^notes$/, /^folder/, /^archive/, /remark/, /note/]);
+  mapping.lrn = findMatch([
+    /^lrn$/,
+    /learner.*ref/,
+    /learner.*system/,
+    /learner.*id/,
+    /lis.*id/,
+    /student.*id/,
+    /id.*number/,
+    /lrn/,
+  ]);
+
+  mapping.lastName = findMatch([
+    /^lastname$/,
+    /^surname$/,
+    /^familyname$/,
+    /^last$/,
+    /last.*name/,
+    /surname/,
+    /family.*name/,
+  ]);
+
+  mapping.firstName = findMatch([
+    /^firstname$/,
+    /^givenname$/,
+    /^first$/,
+    /first.*name/,
+    /given.*name/,
+    /forename/,
+  ]);
+
+  mapping.middleName = findMatch([
+    /^middlename$/,
+    /^middleinitial$/,
+    /^mi$/,
+    /^middle$/,
+    /middle.*name/,
+    /middle.*initial/,
+  ]);
+
+  mapping.nameExtension = findMatch([
+    /^nameextension$/,
+    /^extension$/,
+    /^ext$/,
+    /^suffix$/,
+    /name.*ext/,
+    /extension/,
+    /suffix/,
+  ]);
+
+  mapping.dateOfBirth = findMatch([
+    /^dateofbirth$/,
+    /^birthdate$/,
+    /^dob$/,
+    /^birthday$/,
+    /^bday$/,
+    /date.*birth/,
+    /birth.*date/,
+    /birthday/,
+    /dob/,
+  ]);
+
+  mapping.sex = findMatch([
+    /^sex$/,
+    /^gender$/,
+    /sex/,
+    /gender/,
+  ]);
+
+  mapping.lastSchoolYear = findMatch([
+    /^lastschoolyear$/,
+    /^schoolyear$/,
+    /^sy$/,
+    /^school.*yr/,
+    /last.*school.*year/,
+    /school.*year/,
+    /\bsy\b/,
+  ]);
+
+  mapping.gradeLevel = findMatch([
+    /^gradelevel$/,
+    /^grade$/,
+    /^yearlevel$/,
+    /^level$/,
+    /grade.*level/,
+    /year.*level/,
+    /\bgrade\b/,
+    /\byear\b/,
+  ]);
+
+  mapping.sectionAttended = findMatch([
+    /^sectionattended$/,
+    /^section$/,
+    /^classsection$/,
+    /section.*attended/,
+    /class.*section/,
+    /\bsection\b/,
+  ]);
+
+  mapping.status = findMatch([
+    /^status$/,
+    /record.*status/,
+    /archive.*status/,
+    /enrollment.*status/,
+    /\bstatus\b/,
+  ]);
+
+  mapping.remarks = findMatch([
+    /^remarks$/,
+    /^notes$/,
+    /^folder$/,
+    /^cabinet$/,
+    /^filing/,
+    /remarks/,
+    /notes/,
+    /comment/,
+  ]);
 
   return mapping;
 }

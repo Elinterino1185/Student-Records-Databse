@@ -70,6 +70,44 @@ export function inferMetadataFromPath(relativePath: string): {
   };
 }
 
+export function parseStudentInfoFromFilename(fileName: string): {
+  lrn: string;
+  lastName: string;
+  firstName: string;
+  middleName: string;
+} {
+  const baseName = fileName.replace(/\.[^/.]+$/, '');
+  const lrnMatch = baseName.match(/\b(\d{12})\b/);
+  const lrn = lrnMatch ? lrnMatch[1] : '';
+
+  const namePart = baseName
+    .replace(/\b\d{12}\b/g, '')
+    .replace(/^[-_\s()\[\]]+|[-_\s()\[\]]+$/g, '');
+
+  let lastName = '';
+  let firstName = '';
+  let middleName = '';
+
+  if (namePart.includes(',')) {
+    const parts = namePart.split(',');
+    lastName = formatNamePart(parts[0]);
+    const rest = formatNamePart(parts.slice(1).join(' '));
+    const restParts = rest.split(/\s+/);
+    if (restParts.length > 0) firstName = restParts[0];
+    if (restParts.length > 1) middleName = restParts.slice(1).join(' ');
+  } else if (namePart) {
+    const parts = namePart.split(/\s+/);
+    if (parts.length >= 2) {
+      lastName = formatNamePart(parts[parts.length - 1]);
+      firstName = formatNamePart(parts.slice(0, parts.length - 1).join(' '));
+    } else {
+      firstName = formatNamePart(namePart);
+    }
+  }
+
+  return { lrn, lastName, firstName, middleName };
+}
+
 function extractPreambleMetadata(rows: unknown[][], maxScanRows: number): {
   schoolYear: string;
   gradeLevel: string;
@@ -276,25 +314,53 @@ export async function parseCsvOrTsvSmart(
     skipEmptyLines: false,
   });
   const table = extractTableFromGrid(parsed.data, pathHints);
-  if (table.rows.length === 0) {
+  let rows = table.rows;
+  if (rows.length === 0) {
     const profileRow = extractProfileFromKeyValueGrid(parsed.data, pathHints);
-    if (profileRow) {
-      return {
-        rows: [profileRow],
-        metadata: {
-          schoolYear: profileRow['Last School Year'] || table.metadata.schoolYear,
-          gradeLevel: profileRow['Grade Level'] || table.metadata.gradeLevel,
-          section: profileRow['Section Attended'] || table.metadata.section,
-        },
-      };
-    }
+    if (profileRow) rows = [profileRow];
   }
-  return table;
+
+  const fileInfo = parseStudentInfoFromFilename(file.name);
+  if (rows.length === 0 && (fileInfo.lrn || fileInfo.lastName || fileInfo.firstName)) {
+    rows = [{
+      'LRN': fileInfo.lrn,
+      'Last Name': fileInfo.lastName,
+      'First Name': fileInfo.firstName,
+      'Middle Name': fileInfo.middleName,
+      'Sex': 'Male',
+      'Last School Year': table.metadata.schoolYear || pathHints?.schoolYear || '2024-2025',
+      'Grade Level': table.metadata.gradeLevel || pathHints?.gradeLevel || 'Grade 10',
+      'Section Attended': table.metadata.section || 'Rizal',
+      'Status': 'Completed',
+    }];
+  } else if (rows.length > 0) {
+    rows = rows.map((r) => {
+      const next = { ...r };
+      const lrnKey = Object.keys(next).find((k) => /lrn/i.test(k));
+      const lastKey = Object.keys(next).find((k) => /last\s*name|surname/i.test(k));
+      const firstKey = Object.keys(next).find((k) => /first\s*name|given/i.test(k));
+
+      if ((!lrnKey || !next[lrnKey]) && fileInfo.lrn) next['LRN'] = fileInfo.lrn;
+      if ((!lastKey || !next[lastKey]) && fileInfo.lastName) next['Last Name'] = fileInfo.lastName;
+      if ((!firstKey || !next[firstKey]) && fileInfo.firstName) next['First Name'] = fileInfo.firstName;
+      return next;
+    });
+  }
+
+  return {
+    rows,
+    metadata: {
+      schoolYear: rows[0]?.['Last School Year'] || table.metadata.schoolYear || pathHints?.schoolYear || '',
+      gradeLevel: rows[0]?.['Grade Level'] || table.metadata.gradeLevel || pathHints?.gradeLevel || '',
+      section: rows[0]?.['Section Attended'] || table.metadata.section || '',
+    },
+  };
 }
 
 export function parseWorkbookSheetSmart(
   sheet: XLSX.WorkSheet,
-  pathHints?: { schoolYear?: string; gradeLevel?: string }
+  pathHints?: { schoolYear?: string; gradeLevel?: string },
+  fileName?: string
 ): SmartGridResult {
   const grid = XLSX.utils.sheet_to_json<unknown[]>(sheet, {
     header: 1,
@@ -302,20 +368,49 @@ export function parseWorkbookSheetSmart(
     raw: true,
   });
   const table = extractTableFromGrid(grid, pathHints);
-  if (table.rows.length === 0) {
+  let rows = table.rows;
+  if (rows.length === 0) {
     const profileRow = extractProfileFromKeyValueGrid(grid, pathHints);
-    if (profileRow) {
-      return {
-        rows: [profileRow],
-        metadata: {
-          schoolYear: profileRow['Last School Year'] || table.metadata.schoolYear,
-          gradeLevel: profileRow['Grade Level'] || table.metadata.gradeLevel,
-          section: profileRow['Section Attended'] || table.metadata.section,
-        },
-      };
+    if (profileRow) rows = [profileRow];
+  }
+
+  if (fileName) {
+    const fileInfo = parseStudentInfoFromFilename(fileName);
+    if (rows.length === 0 && (fileInfo.lrn || fileInfo.lastName || fileInfo.firstName)) {
+      rows = [{
+        'LRN': fileInfo.lrn,
+        'Last Name': fileInfo.lastName,
+        'First Name': fileInfo.firstName,
+        'Middle Name': fileInfo.middleName,
+        'Sex': 'Male',
+        'Last School Year': table.metadata.schoolYear || pathHints?.schoolYear || '2024-2025',
+        'Grade Level': table.metadata.gradeLevel || pathHints?.gradeLevel || 'Grade 10',
+        'Section Attended': table.metadata.section || 'Rizal',
+        'Status': 'Completed',
+      }];
+    } else if (rows.length > 0) {
+      rows = rows.map((r) => {
+        const next = { ...r };
+        const lrnKey = Object.keys(next).find((k) => /lrn/i.test(k));
+        const lastKey = Object.keys(next).find((k) => /last\s*name|surname/i.test(k));
+        const firstKey = Object.keys(next).find((k) => /first\s*name|given/i.test(k));
+
+        if ((!lrnKey || !next[lrnKey]) && fileInfo.lrn) next['LRN'] = fileInfo.lrn;
+        if ((!lastKey || !next[lastKey]) && fileInfo.lastName) next['Last Name'] = fileInfo.lastName;
+        if ((!firstKey || !next[firstKey]) && fileInfo.firstName) next['First Name'] = fileInfo.firstName;
+        return next;
+      });
     }
   }
-  return table;
+
+  return {
+    rows,
+    metadata: {
+      schoolYear: rows[0]?.['Last School Year'] || table.metadata.schoolYear || pathHints?.schoolYear || '',
+      gradeLevel: rows[0]?.['Grade Level'] || table.metadata.gradeLevel || pathHints?.gradeLevel || '',
+      section: rows[0]?.['Section Attended'] || table.metadata.section || '',
+    },
+  };
 }
 
 export function mapRawRowToPartialStudent(
