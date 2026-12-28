@@ -6,6 +6,10 @@ on:
     tags: ['v*']
   workflow_dispatch:
 
+concurrency:
+  group: build-installer-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: write
 
@@ -22,8 +26,19 @@ jobs:
         with:
           node-version: 22
 
+      - name: Cache npm & Electron binaries
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/AppData/Local/npm-cache
+            ~/AppData/Local/electron/Cache
+            ~/AppData/Local/electron-builder/Cache
+          key: win-installer-${{ hashFiles('package.json') }}
+          restore-keys: |
+            win-installer-
+
       - name: Install web dependencies
-        run: npm install --legacy-peer-deps
+        run: npm install --legacy-peer-deps --no-audit --no-fund --prefer-offline
 
       - name: Build web application
         run: npm run build
@@ -39,7 +54,7 @@ jobs:
 
       - name: Install Electron and builder
         working-directory: desktop-build
-        run: npm install --save-dev electron electron-builder
+        run: npm install --save-dev electron electron-builder --no-audit --no-fund --prefer-offline
 
       - name: Build Windows Setup (.exe)
         working-directory: desktop-build
@@ -51,8 +66,8 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: TNHS-Student-Records-Windows-Installer
-          path: |
-            desktop-build/release/*.exe
+          path: desktop-build/release/*.exe
+          compression-level: 0
           if-no-files-found: error
 
       - name: Attach to GitHub Release (on tag push)
