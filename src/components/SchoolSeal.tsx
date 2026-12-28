@@ -1,10 +1,12 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ShieldCheck } from 'lucide-react';
 import { SCHOOL_SEAL_URL } from '../types';
+import { getCachedSchoolLogo } from '../utils/logoHelper';
 
 interface SchoolSealProps {
   size?: 'sm' | 'md' | 'lg' | 'xl';
   className?: string;
+  logoUrl?: string;
 }
 
 const SIZE_CLASSES: Record<NonNullable<SchoolSealProps['size']>, string> = {
@@ -14,8 +16,15 @@ const SIZE_CLASSES: Record<NonNullable<SchoolSealProps['size']>, string> = {
   xl: 'w-20 h-20',
 };
 
-export function SchoolSeal({ size = 'md', className = '' }: SchoolSealProps) {
+export function SchoolSeal({ size = 'md', className = '', logoUrl }: SchoolSealProps) {
   const [failed, setFailed] = useState(false);
+
+  const effectiveSrc =
+    (logoUrl !== undefined ? logoUrl : getCachedSchoolLogo()) || SCHOOL_SEAL_URL;
+
+  useEffect(() => {
+    setFailed(false);
+  }, [effectiveSrc]);
 
   if (failed) {
     return (
@@ -30,11 +39,11 @@ export function SchoolSeal({ size = 'md', className = '' }: SchoolSealProps) {
 
   return (
     <img
-      src={SCHOOL_SEAL_URL}
+      src={effectiveSrc}
       alt="Tinawagan National High School Official Seal"
       referrerPolicy="no-referrer"
       onError={() => setFailed(true)}
-      className={`${SIZE_CLASSES[size]} ${className} rounded-full object-contain bg-white shrink-0`}
+      className={`${SIZE_CLASSES[size]} ${className} rounded-full object-cover bg-white shrink-0`}
     />
   );
 }

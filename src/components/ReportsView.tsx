@@ -313,7 +313,7 @@ export function ReportsView({
       <div className="print-sheet bg-white border border-slate-200 rounded-lg p-8 sm:p-10 max-w-5xl mx-auto">
         {/* DepEd-aligned Official Letterhead */}
         <div className="flex items-center justify-between gap-4 border-b-2 border-school-900 pb-5 mb-6">
-          <SchoolSeal size="lg" />
+          <SchoolSeal size="lg" logoUrl={schoolConfig.logoUrl} />
           <div className="text-center flex-1">
             <p className="text-[11px] uppercase tracking-wider text-slate-600">
               Republic of the Philippines · Department of Education

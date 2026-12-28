@@ -89,6 +89,7 @@ export interface SchoolConfig {
   principalTitle: string;
   registrarName: string;
   registrarTitle: string;
+  logoUrl: string;
   updatedBy?: string;
   updatedAt?: { seconds: number; nanoseconds: number } | null;
 }
@@ -159,12 +160,14 @@ export const FIELD_LIMITS = {
   addressMax: 240,
   personNameMax: 120,
   personTitleMax: 100,
+  logoUrlMax: 150000,
   fileNameMax: 200,
 } as const;
 
 export const LRN_PATTERN = /^[a-zA-Z0-9-]+$/;
 export const DOB_PATTERN = /^(|[0-9]{4}-[0-9]{2}-[0-9]{2})$/;
 export const VALID_ID_PATTERN = /^[a-zA-Z0-9_-]+$/;
+export const LOGO_DATA_URL_PATTERN = /^(|data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+)$/;
 
 export const BOOTSTRAPPED_ADMIN_EMAILS = [
   'lino.interino3rd@gmail.com',
@@ -204,6 +207,7 @@ export const DEFAULT_SCHOOL_CONFIG: SchoolConfig = {
   principalTitle: 'School Principal',
   registrarName: '',
   registrarTitle: 'School Registrar / Records Custodian',
+  logoUrl: '',
 };
 
 export const IMPORT_TARGET_FIELDS: {

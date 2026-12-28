@@ -19,6 +19,7 @@ import {
   DuplicateMode,
   FIELD_LIMITS,
   ImportLog,
+  LOGO_DATA_URL_PATTERN,
   SchoolConfig,
   StaffMember,
   StaffRole,
@@ -251,6 +252,13 @@ export async function saveSchoolConfig(config: SchoolConfig): Promise<void> {
   const uid = auth.currentUser?.uid;
   if (!uid) throw new Error('You must be signed in.');
   const path = `${CONFIG_COL}/${CONFIG_DOC_ID}`;
+  const rawLogo = typeof config.logoUrl === 'string' ? config.logoUrl.trim() : '';
+  if (
+    rawLogo.length > FIELD_LIMITS.logoUrlMax ||
+    !LOGO_DATA_URL_PATTERN.test(rawLogo)
+  ) {
+    throw new Error('School logo exceeds size limit or has an unsupported format.');
+  }
   try {
     await setDoc(doc(db, CONFIG_COL, CONFIG_DOC_ID), {
       schoolName: clampStr(config.schoolName || DEFAULT_SCHOOL_CONFIG.schoolName, FIELD_LIMITS.schoolNameMax),
@@ -263,6 +271,7 @@ export async function saveSchoolConfig(config: SchoolConfig): Promise<void> {
       principalTitle: clampStr(config.principalTitle, FIELD_LIMITS.personTitleMax),
       registrarName: clampStr(config.registrarName, FIELD_LIMITS.personNameMax),
       registrarTitle: clampStr(config.registrarTitle, FIELD_LIMITS.personTitleMax),
+      logoUrl: rawLogo,
       updatedBy: uid,
       updatedAt: serverTimestamp(),
     });

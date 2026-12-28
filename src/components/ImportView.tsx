@@ -6,12 +6,16 @@ import {
   CheckCircle2,
   Download,
   FileSpreadsheet,
+  FileText,
+  FolderOpen,
   History,
   Upload,
   X,
 } from 'lucide-react';
 import {
+  AppPreferences,
   DuplicateMode,
+  FIELD_LIMITS,
   IMPORT_TARGET_FIELDS,
   ImportLog,
   MappedImportRow,
@@ -19,6 +23,7 @@ import {
 } from '../types';
 import {
   autoMapHeaders,
+  clampStr,
   downloadImportTemplate,
   formatNamePart,
   formatTimestamp,
@@ -30,20 +35,157 @@ import {
   sanitizeLrn,
   validateStudentInput,
 } from '../utils/studentHelpers';
+import { parsePdfStudentRecords } from '../utils/pdfParser';
+import {
+  inferMetadataFromPath,
+  parseCsvOrTsvSmart,
+  parseWorkbookSheetSmart,
+} from '../utils/fileAutoFill';
 import { batchImportStudents } from '../services/recordsService';
 
 interface ImportViewProps {
   existingLrns: Set<string>;
   importLogs: ImportLog[];
-  preferences: import('../types').AppPreferences;
+  preferences: AppPreferences;
   onImportComplete: () => Promise<void>;
 }
 
-export function ImportView({ existingLrns, importLogs, preferences, onImportComplete }: ImportViewProps) {
+interface ScannedFile {
+  file: File;
+  relativePath: string;
+}
+
+const SUPPORTED_EXTS = new Set(['pdf', 'csv', 'tsv', 'txt', 'xlsx', 'xls', 'ods']);
+
+function getFileExtension(name: string): string {
+  return name.split('.').pop()?.toLowerCase() ?? '';
+}
+
+function isIgnoredSystemFile(name: string): boolean {
+  return (
+    name.startsWith('.') ||
+    name.startsWith('~$') ||
+    name.toLowerCase() === 'thumbs.db' ||
+    name.toLowerCase() === 'desktop.ini'
+  );
+}
+
+function enrichRowsWithMetadata(
+  rows: Record<string, string>[],
+  meta: { schoolYear?: string; gradeLevel?: string; section?: string }
+): Record<string, string>[] {
+  if (!meta.schoolYear && !meta.gradeLevel && !meta.section) return rows;
+
+  return rows.map((row) => {
+    const next = { ...row };
+    const keys = Object.keys(next);
+
+    if (meta.schoolYear) {
+      const syKey = keys.find((k) => /school\s*year|\bsy\b/i.test(k));
+      if (!syKey) {
+        next['School Year'] = meta.schoolYear;
+      } else if (!next[syKey]?.trim()) {
+        next[syKey] = meta.schoolYear;
+      }
+    }
+
+    if (meta.gradeLevel) {
+      const gradeKey = keys.find((k) => /grade|yr\s*lvl|year\s*level/i.test(k));
+      if (!gradeKey) {
+        next['Grade Level'] = meta.gradeLevel;
+      } else if (!next[gradeKey]?.trim()) {
+        next[gradeKey] = meta.gradeLevel;
+      }
+    }
+
+    if (meta.section) {
+      const secKey = keys.find((k) => /section/i.test(k));
+      if (!secKey) {
+        next['Section'] = meta.section;
+      } else if (!next[secKey]?.trim()) {
+        next[secKey] = meta.section;
+      }
+    }
+
+    return next;
+  });
+}
+
+async function readDirectoryEntriesRecursive(
+  entry: FileSystemEntry,
+  parentPath = ''
+): Promise<ScannedFile[]> {
+  if (entry.isFile) {
+    const fileEntry = entry as FileSystemFileEntry;
+    const file = await new Promise<File>((resolve, reject) => {
+      fileEntry.file(resolve, reject);
+    });
+    const rel = parentPath ? `${parentPath}/${file.name}` : file.name;
+    return [{ file, relativePath: rel }];
+  }
+
+  if (entry.isDirectory) {
+    const dirEntry = entry as FileSystemDirectoryEntry;
+    const reader = dirEntry.createReader();
+    const collected: FileSystemEntry[] = [];
+
+    // readEntries returns batches (typically up to 100) until empty
+    while (true) {
+      const batch = await new Promise<FileSystemEntry[]>((resolve, reject) => {
+        reader.readEntries(resolve, reject);
+      });
+      if (batch.length === 0) break;
+      collected.push(...batch);
+    }
+
+    const nextParent = parentPath ? `${parentPath}/${entry.name}` : entry.name;
+    const nested = await Promise.all(
+      collected.map((child) => readDirectoryEntriesRecursive(child, nextParent))
+    );
+    return nested.flat();
+  }
+
+  return [];
+}
+
+async function extractDroppedItems(dataTransfer: DataTransfer): Promise<{
+  files: ScannedFile[];
+  hadDirectory: boolean;
+}> {
+  const items = Array.from(dataTransfer.items || []);
+  const entries = items
+    .map((item) => item.webkitGetAsEntry?.() ?? null)
+    .filter((entry): entry is FileSystemEntry => entry !== null);
+
+  if (entries.length > 0) {
+    const hadDirectory = entries.some((e) => e.isDirectory);
+    const nested = await Promise.all(entries.map((e) => readDirectoryEntriesRecursive(e)));
+    return { files: nested.flat(), hadDirectory };
+  }
+
+  const rawFiles = Array.from(dataTransfer.files || []).map((file) => ({
+    file,
+    relativePath: file.webkitRelativePath || file.name,
+  }));
+  return { files: rawFiles, hadDirectory: false };
+}
+
+export function ImportView({
+  existingLrns,
+  importLogs,
+  preferences,
+  onImportComplete,
+}: ImportViewProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const folderInputRef = useRef<HTMLInputElement>(null);
 
   const [dragActive, setDragActive] = useState(false);
+  const [parsing, setParsing] = useState(false);
+  const [scanStatus, setScanStatus] = useState('');
   const [fileName, setFileName] = useState('');
+  const [isPdfUpload, setIsPdfUpload] = useState(false);
+  const [isFolderUpload, setIsFolderUpload] = useState(false);
+  const [pdfNotice, setPdfNotice] = useState<string | null>(null);
   const [workbook, setWorkbook] = useState<XLSX.WorkBook | null>(null);
   const [sheetNames, setSheetNames] = useState<string[]>([]);
   const [selectedSheet, setSelectedSheet] = useState('');
@@ -66,7 +208,10 @@ export function ImportView({ existingLrns, importLogs, preferences, onImportComp
 
   const [defaultSchoolYear, setDefaultSchoolYear] = useState(preferences.defaultSchoolYear);
   const [defaultGradeLevel, setDefaultGradeLevel] = useState(preferences.defaultGradeLevel);
-  const [duplicateMode, setDuplicateMode] = useState<DuplicateMode>(preferences.defaultDuplicateMode);
+  const [defaultSection, setDefaultSection] = useState('');
+  const [duplicateMode, setDuplicateMode] = useState<DuplicateMode>(
+    preferences.defaultDuplicateMode
+  );
   const [parseError, setParseError] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
@@ -91,13 +236,13 @@ export function ImportView({ existingLrns, importLogs, preferences, onImportComp
       .filter((r) => Object.values(r).some((val) => val !== ''));
 
     if (cleaned.length === 0) {
-      setParseError(`No data rows were found in ${labelName}. Check that row 1 contains column headers.`);
+      setParseError(
+        `No student rows were detected in ${labelName}. Make sure the file contains a header row or DepEd LRN records.`
+      );
       return;
     }
 
-    const detectedHeaders = Array.from(
-      new Set(cleaned.flatMap((r) => Object.keys(r)))
-    );
+    const detectedHeaders = Array.from(new Set(cleaned.flatMap((r) => Object.keys(r))));
 
     setHeaders(detectedHeaders);
     setRawRows(cleaned);
@@ -106,67 +251,284 @@ export function ImportView({ existingLrns, importLogs, preferences, onImportComp
     setResultSummary(null);
   };
 
-  const loadExcelSheet = (wb: XLSX.WorkBook, sheetName: string) => {
+  const loadExcelSheet = (
+    wb: XLSX.WorkBook,
+    sheetName: string,
+    pathHints?: { schoolYear?: string; gradeLevel?: string }
+  ) => {
     const sheet = wb.Sheets[sheetName];
     if (!sheet) return;
-    const jsonRows = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, {
-      defval: '',
-      raw: true,
-    });
+    const parsed = parseWorkbookSheetSmart(sheet, pathHints);
     setSelectedSheet(sheetName);
-    applyParsedRows(jsonRows, sheetName);
+    if (parsed.metadata.schoolYear) setDefaultSchoolYear(parsed.metadata.schoolYear);
+    if (parsed.metadata.gradeLevel) setDefaultGradeLevel(parsed.metadata.gradeLevel);
+    if (parsed.metadata.section) setDefaultSection(parsed.metadata.section);
+    applyParsedRows(parsed.rows, sheetName);
   };
 
-  const processFile = async (file: File) => {
-    setParseError(null);
-    setResultSummary(null);
-    setFileName(file.name);
+  const processScannedFiles = async (
+    scannedInput: ScannedFile[],
+    fromFolder: boolean
+  ) => {
+    if (scannedInput.length === 0) return;
 
-    const ext = file.name.split('.').pop()?.toLowerCase() ?? '';
-    try {
+    setParseError(null);
+    setPdfNotice(null);
+    setResultSummary(null);
+    setScanStatus('');
+
+    const visibleFiles = scannedInput.filter(
+      ({ file }) => !isIgnoredSystemFile(file.name)
+    );
+    const supportedFiles = visibleFiles.filter(({ file }) =>
+      SUPPORTED_EXTS.has(getFileExtension(file.name))
+    );
+    const ignoredCount = visibleFiles.length - supportedFiles.length;
+
+    if (supportedFiles.length === 0) {
+      setParseError(
+        fromFolder
+          ? 'No supported files (.pdf, .xlsx, .xls, .csv, .tsv) were found inside the selected folder.'
+          : 'Unsupported file format. Please upload .pdf, .xlsx, .xls, .csv, or .tsv files.'
+      );
+      return;
+    }
+
+    // Single file upload (when not triggered via folder picker)
+    if (supportedFiles.length === 1 && !fromFolder) {
+      const { file, relativePath } = supportedFiles[0];
+      const ext = getFileExtension(file.name);
+      const pathHints = inferMetadataFromPath(relativePath);
+      setIsFolderUpload(false);
+      setFileName(file.name);
+
       if (ext === 'csv' || ext === 'tsv' || ext === 'txt') {
-        Papa.parse<Record<string, unknown>>(file, {
-          header: true,
-          skipEmptyLines: true,
-          complete: (parsed) => {
-            setWorkbook(null);
-            setSheetNames([]);
-            setSelectedSheet('');
-            applyParsedRows(parsed.data, file.name);
-          },
-          error: (err) => {
-            setParseError(`Could not parse file: ${err.message}`);
-          },
-        });
-      } else if (ext === 'xlsx' || ext === 'xls' || ext === 'ods') {
-        const buffer = await file.arrayBuffer();
-        const wb = XLSX.read(buffer, { type: 'array', cellDates: true });
-        if (wb.SheetNames.length === 0) {
-          setParseError('The uploaded workbook contains no sheets.');
-          return;
+        setIsPdfUpload(false);
+        setParsing(true);
+        try {
+          const parsed = await parseCsvOrTsvSmart(file, pathHints);
+          setWorkbook(null);
+          setSheetNames([]);
+          setSelectedSheet('');
+          if (parsed.metadata.schoolYear) setDefaultSchoolYear(parsed.metadata.schoolYear);
+          if (parsed.metadata.gradeLevel) setDefaultGradeLevel(parsed.metadata.gradeLevel);
+          if (parsed.metadata.section) setDefaultSection(parsed.metadata.section);
+          applyParsedRows(parsed.rows, file.name);
+        } catch (err) {
+          setParseError(
+            err instanceof Error ? err.message : 'Unable to parse CSV/TSV file.'
+          );
+        } finally {
+          setParsing(false);
         }
-        setWorkbook(wb);
-        setSheetNames(wb.SheetNames);
-        loadExcelSheet(wb, wb.SheetNames[0]);
-      } else {
-        setParseError('Unsupported file format. Please upload a .csv, .tsv, .xlsx, or .xls file.');
+        return;
       }
+
+      if (ext === 'xlsx' || ext === 'xls' || ext === 'ods') {
+        setIsPdfUpload(false);
+        setParsing(true);
+        try {
+          const buffer = await file.arrayBuffer();
+          const wb = XLSX.read(buffer, { type: 'array', cellDates: true });
+          if (wb.SheetNames.length === 0) {
+            setParseError('The uploaded workbook contains no sheets.');
+            return;
+          }
+          setWorkbook(wb);
+          setSheetNames(wb.SheetNames);
+          loadExcelSheet(wb, wb.SheetNames[0], pathHints);
+        } catch (err) {
+          setParseError(err instanceof Error ? err.message : 'Unable to read Excel file.');
+        } finally {
+          setParsing(false);
+        }
+        return;
+      }
+
+      if (ext === 'pdf') {
+        setIsPdfUpload(true);
+        setWorkbook(null);
+        setSheetNames([]);
+        setSelectedSheet('');
+        setParsing(true);
+        try {
+          const parsed = await parsePdfStudentRecords(file);
+          if (parsed.rawTextLength === 0) {
+            setParseError(
+              `"${file.name}" appears to be a scanned image PDF with no selectable text. Please export a digital PDF, CSV, or Excel file from LIS/Excel.`
+            );
+            return;
+          }
+          const resolvedSY = parsed.metadata.schoolYear || pathHints.schoolYear;
+          const resolvedGrade = parsed.metadata.gradeLevel || pathHints.gradeLevel;
+          if (resolvedSY) setDefaultSchoolYear(resolvedSY);
+          if (resolvedGrade) setDefaultGradeLevel(resolvedGrade);
+          if (parsed.metadata.section) setDefaultSection(parsed.metadata.section);
+
+          if (parsed.rows.length === 0) {
+            setParseError(
+              `Read ${parsed.metadata.pageCount} page(s) of "${file.name}", but no structured student rows or 12-digit LRNs were recognized.`
+            );
+            return;
+          }
+          const detectedBits = [
+            resolvedSY && `SY ${resolvedSY}`,
+            resolvedGrade,
+            parsed.metadata.section && `Section ${parsed.metadata.section}`,
+          ].filter(Boolean);
+          setPdfNotice(
+            `Extracted ${parsed.rows.length} rows across ${parsed.metadata.pageCount} PDF page(s)${
+              detectedBits.length ? ` · Detected: ${detectedBits.join(' · ')}` : ''
+            }. Verify column mapping below before importing.`
+          );
+          applyParsedRows(parsed.rows, file.name);
+        } catch (err) {
+          setParseError(err instanceof Error ? err.message : 'Unable to parse PDF file.');
+        } finally {
+          setParsing(false);
+        }
+        return;
+      }
+    }
+
+    // Folder or multi-file batch upload
+    setParsing(true);
+    setWorkbook(null);
+    setSheetNames([]);
+    setSelectedSheet('');
+    setIsFolderUpload(fromFolder);
+
+    const rootFolderName =
+      fromFolder && supportedFiles[0]?.relativePath.includes('/')
+        ? supportedFiles[0].relativePath.split('/')[0]
+        : '';
+
+    const combinedRows: Record<string, string>[] = [];
+    let pdfCount = 0;
+    let sheetCount = 0;
+    let totalPages = 0;
+    const errors: string[] = [];
+
+    try {
+      for (let i = 0; i < supportedFiles.length; i++) {
+        const { file, relativePath } = supportedFiles[i];
+        const ext = getFileExtension(file.name);
+        const pathHints = inferMetadataFromPath(relativePath);
+        setScanStatus(
+          `Reading file ${i + 1} of ${supportedFiles.length}: ${file.name}`
+        );
+
+        try {
+          if (ext === 'pdf') {
+            pdfCount++;
+            const parsed = await parsePdfStudentRecords(file);
+            totalPages += parsed.metadata.pageCount;
+            if (parsed.rawTextLength === 0) {
+              errors.push(`${file.name} (scanned PDF)`);
+            } else if (parsed.rows.length === 0) {
+              errors.push(`${file.name} (no rows found)`);
+            } else {
+              const enriched = enrichRowsWithMetadata(parsed.rows, {
+                schoolYear: parsed.metadata.schoolYear || pathHints.schoolYear,
+                gradeLevel: parsed.metadata.gradeLevel || pathHints.gradeLevel,
+                section: parsed.metadata.section,
+              });
+              combinedRows.push(...enriched);
+            }
+          } else if (ext === 'csv' || ext === 'tsv' || ext === 'txt') {
+            sheetCount++;
+            const parsed = await parseCsvOrTsvSmart(file, pathHints);
+            combinedRows.push(...parsed.rows);
+          } else if (ext === 'xlsx' || ext === 'xls' || ext === 'ods') {
+            sheetCount++;
+            const buffer = await file.arrayBuffer();
+            const wb = XLSX.read(buffer, { type: 'array', cellDates: true });
+            for (const sName of wb.SheetNames) {
+              const sheet = wb.Sheets[sName];
+              if (!sheet) continue;
+              const parsed = parseWorkbookSheetSmart(sheet, pathHints);
+              combinedRows.push(...parsed.rows);
+            }
+          }
+        } catch {
+          errors.push(`${file.name} (unreadable)`);
+        }
+      }
+
+      setIsPdfUpload(pdfCount > 0 && sheetCount === 0);
+      const batchLabel = rootFolderName
+        ? `Folder: ${rootFolderName} (${supportedFiles.length} file${supportedFiles.length === 1 ? '' : 's'})`
+        : `${supportedFiles.length} files (${supportedFiles[0].file.name}${
+            supportedFiles.length > 1 ? ` + ${supportedFiles.length - 1} more` : ''
+          })`;
+      setFileName(clampStr(batchLabel, FIELD_LIMITS.fileNameMax));
+
+      if (combinedRows.length === 0) {
+        setParseError(
+          `Could not extract any student rows from ${supportedFiles.length} supported file(s).${
+            errors.length ? ` Issues: ${errors.slice(0, 5).join(', ')}` : ''
+          }`
+        );
+        return;
+      }
+
+      const sourceParts = [
+        pdfCount > 0 && `${pdfCount} PDF${pdfCount === 1 ? '' : 's'} (${totalPages} pg)`,
+        sheetCount > 0 && `${sheetCount} spreadsheet${sheetCount === 1 ? '' : 's'}`,
+      ].filter(Boolean);
+
+      const skippedNotes = [
+        ignoredCount > 0 && `${ignoredCount} unsupported file(s) ignored`,
+        errors.length > 0 &&
+          `${errors.length} unreadable/empty (${errors.slice(0, 3).join(', ')}${
+            errors.length > 3 ? '...' : ''
+          })`,
+      ].filter(Boolean);
+
+      setPdfNotice(
+        `${fromFolder ? 'Folder scan' : 'Batch scan'}: extracted ${combinedRows.length.toLocaleString()} rows from ${sourceParts.join(' and ')}.${
+          skippedNotes.length ? ` ${skippedNotes.join(' · ')}.` : ''
+        }`
+      );
+
+      applyParsedRows(combinedRows, batchLabel);
     } catch (err) {
-      setParseError(err instanceof Error ? err.message : 'Unable to read the uploaded file.');
+      setParseError(err instanceof Error ? err.message : 'Unable to parse selected files.');
+    } finally {
+      setParsing(false);
+      setScanStatus('');
     }
   };
 
   const handleFileChange = (e: ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) void processFile(file);
+    if (e.target.files && e.target.files.length > 0) {
+      const scanned = Array.from(e.target.files).map((file) => ({
+        file,
+        relativePath: file.webkitRelativePath || file.name,
+      }));
+      void processScannedFiles(scanned, false);
+    }
     e.target.value = '';
   };
 
-  const handleDrop = (e: DragEvent<HTMLDivElement>) => {
+  const handleFolderChange = (e: ChangeEvent<HTMLInputElement>) => {
+    if (e.target.files && e.target.files.length > 0) {
+      const scanned = Array.from(e.target.files).map((file) => ({
+        file,
+        relativePath: file.webkitRelativePath || file.name,
+      }));
+      void processScannedFiles(scanned, true);
+    }
+    e.target.value = '';
+  };
+
+  const handleDrop = async (e: DragEvent<HTMLDivElement>) => {
     e.preventDefault();
     setDragActive(false);
-    const file = e.dataTransfer.files?.[0];
-    if (file) void processFile(file);
+    const { files, hadDirectory } = await extractDroppedItems(e.dataTransfer);
+    if (files.length > 0) {
+      await processScannedFiles(files, hadDirectory);
+    }
   };
 
   const mappedRows = useMemo<MappedImportRow[]>(() => {
@@ -188,7 +550,7 @@ export function ImportView({ existingLrns, importLogs, preferences, onImportComp
         sex: normalizeSex(get('sex')),
         lastSchoolYear: normalizeSchoolYear(get('lastSchoolYear')) || defaultSchoolYear,
         gradeLevel: normalizeGradeLevel(get('gradeLevel')) || defaultGradeLevel,
-        sectionAttended: formatNamePart(get('sectionAttended')),
+        sectionAttended: formatNamePart(get('sectionAttended')) || formatNamePart(defaultSection),
         status: mapping.status ? normalizeStatus(get('status')) : 'Completed',
         remarks: get('remarks'),
       };
@@ -208,7 +570,7 @@ export function ImportView({ existingLrns, importLogs, preferences, onImportComp
         isDuplicateInFile,
       };
     });
-  }, [rawRows, mapping, existingLrns, defaultSchoolYear, defaultGradeLevel]);
+  }, [rawRows, mapping, existingLrns, defaultSchoolYear, defaultGradeLevel, defaultSection]);
 
   const stats = useMemo(() => {
     const valid = mappedRows.filter((r) => r.errors.length === 0 && !r.isDuplicateInFile);
@@ -230,7 +592,7 @@ export function ImportView({ existingLrns, importLogs, preferences, onImportComp
     Boolean(mapping.lrn) &&
     Boolean(mapping.lastName) &&
     Boolean(mapping.firstName) &&
-    Boolean(mapping.sectionAttended);
+    (Boolean(mapping.sectionAttended) || Boolean(defaultSection.trim()));
 
   const handleStartImport = async () => {
     const toImport = mappedRows
@@ -266,26 +628,37 @@ export function ImportView({ existingLrns, importLogs, preferences, onImportComp
 
   const clearUpload = () => {
     setFileName('');
+    setIsPdfUpload(false);
+    setIsFolderUpload(false);
+    setPdfNotice(null);
+    setScanStatus('');
     setWorkbook(null);
     setSheetNames([]);
     setSelectedSheet('');
     setHeaders([]);
     setRawRows([]);
+    setDefaultSection('');
     setParseError(null);
     setResultSummary(null);
   };
 
+  const folderInputProps = {
+    webkitdirectory: '',
+    directory: '',
+    mozdirectory: '',
+  } as Record<string, string>;
+
   return (
     <div className="space-y-6">
       {/* Header & Template Card */}
-      <div className="bg-white border border-slate-200 rounded-lg p-6">
+      <div className="bg-white border border-slate-200 rounded-xl p-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-5">
           <div>
             <h2 className="font-display text-lg font-semibold text-slate-900">
               Batch Upload Student Records
             </h2>
             <p className="text-sm text-slate-600 mt-1">
-              Upload existing CSV, TSV, or Excel (.xlsx / .xls) files. Column headers are automatically matched to DepEd permanent record fields.
+              Upload single files, entire folders, or drag-and-drop archives of PDFs, CSV, TSV, and Excel (.xlsx / .xls) files.
             </p>
           </div>
           <button
@@ -307,8 +680,8 @@ export function ImportView({ existingLrns, importLogs, preferences, onImportComp
             }}
             onDragLeave={() => setDragActive(false)}
             onDrop={handleDrop}
-            onClick={() => fileInputRef.current?.click()}
-            className={`border-2 border-dashed rounded-lg px-6 py-12 text-center cursor-pointer transition-colors ${
+            onClick={() => !parsing && fileInputRef.current?.click()}
+            className={`border-2 border-dashed rounded-lg px-6 py-10 text-center cursor-pointer transition-colors ${
               dragActive
                 ? 'border-school-900 bg-school-50'
                 : 'border-slate-300 bg-slate-50/70 hover:border-school-700 hover:bg-slate-50'
@@ -317,22 +690,64 @@ export function ImportView({ existingLrns, importLogs, preferences, onImportComp
             <input
               ref={fileInputRef}
               type="file"
-              accept=".csv,.tsv,.txt,.xlsx,.xls,.ods"
+              multiple
+              accept=".pdf,.csv,.tsv,.txt,.xlsx,.xls,.ods"
               onChange={handleFileChange}
               className="hidden"
             />
-            <Upload className="w-8 h-8 text-school-900 mx-auto mb-3" />
+            <input
+              ref={folderInputRef}
+              type="file"
+              multiple
+              onChange={handleFolderChange}
+              className="hidden"
+              {...folderInputProps}
+            />
+
+            <Upload className={`w-8 h-8 text-school-900 mx-auto mb-3 ${parsing ? 'animate-bounce' : ''}`} />
             <p className="text-sm font-semibold text-slate-900">
-              Click to select a spreadsheet or drag and drop it here
+              {parsing
+                ? scanStatus || 'Extracting student records from uploaded file(s)...'
+                : 'Drop files or a school archive folder here'}
             </p>
-            <p className="text-xs text-slate-500 mt-1.5">
-              Supports .xlsx, .xls, .csv, and .tsv files · Automatically normalizes dates, sex, grade level, and school year
+            <p className="text-xs text-slate-500 mt-1.5 max-w-xl mx-auto">
+              Supports .pdf, .xlsx, .xls, .csv, and .tsv across nested subfolders · Automatically extracts DepEd metadata from PDF headers and folder names
             </p>
+
+            {!parsing && (
+              <div
+                className="mt-5 flex flex-wrap items-center justify-center gap-3"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-school-900 rounded-md hover:bg-school-800 transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <Upload className="w-3.5 h-3.5" />
+                  Select Files
+                </button>
+                <button
+                  type="button"
+                  onClick={() => folderInputRef.current?.click()}
+                  className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-school-900 bg-white border border-school-300 rounded-md hover:bg-school-50 transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <FolderOpen className="w-3.5 h-3.5" />
+                  Select Folder
+                </button>
+              </div>
+            )}
           </div>
         ) : (
           <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 bg-school-50 border border-school-100 rounded-md">
             <div className="flex items-center gap-3 min-w-0">
-              <FileSpreadsheet className="w-5 h-5 text-school-900 shrink-0" />
+              {isFolderUpload ? (
+                <FolderOpen className="w-5 h-5 text-school-900 shrink-0" />
+              ) : isPdfUpload ? (
+                <FileText className="w-5 h-5 text-school-900 shrink-0" />
+              ) : (
+                <FileSpreadsheet className="w-5 h-5 text-school-900 shrink-0" />
+              )}
               <div className="min-w-0">
                 <p className="text-sm font-semibold text-slate-900 truncate">{fileName}</p>
                 <p className="text-xs text-slate-600 tabular-nums">
@@ -361,9 +776,16 @@ export function ImportView({ existingLrns, importLogs, preferences, onImportComp
                 className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 cursor-pointer"
               >
                 <X className="w-3.5 h-3.5" />
-                Change File
+                Change Source
               </button>
             </div>
+          </div>
+        )}
+
+        {pdfNotice && (
+          <div className="mt-4 p-3.5 rounded-md bg-school-50 border border-school-200 flex items-start gap-2.5 text-xs text-school-950">
+            <FileText className="w-4 h-4 shrink-0 mt-0.5 text-school-900" />
+            <span>{pdfNotice}</span>
           </div>
         )}
 
@@ -390,18 +812,18 @@ export function ImportView({ existingLrns, importLogs, preferences, onImportComp
       {/* Column Mapping & Preview */}
       {rawRows.length > 0 && (
         <>
-          <div className="bg-white border border-slate-200 rounded-lg p-6 space-y-5">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-5">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
               <div>
                 <h3 className="font-display text-base font-semibold text-slate-900">
-                  1. Verify Column Mapping
+                  1. Verify Column Mapping &amp; Fallbacks
                 </h3>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Match each Tinawagan NHS record field to the corresponding column in your uploaded file.
+                  Match each Tinawagan NHS record field to the detected column. Fallback values apply when a file omits a column per row.
                 </p>
               </div>
 
-              <div className="flex items-center gap-2 text-xs">
+              <div className="flex flex-wrap items-center gap-2 text-xs">
                 <label className="text-slate-600">Default SY:</label>
                 <input
                   type="text"
@@ -410,7 +832,7 @@ export function ImportView({ existingLrns, importLogs, preferences, onImportComp
                   className="w-24 px-2 py-1 border border-slate-300 rounded font-mono tabular-nums"
                   placeholder="2024-2025"
                 />
-                <label className="text-slate-600 ml-2">Default Grade:</label>
+                <label className="text-slate-600 ml-1">Default Grade:</label>
                 <input
                   type="text"
                   value={defaultGradeLevel}
@@ -418,39 +840,59 @@ export function ImportView({ existingLrns, importLogs, preferences, onImportComp
                   className="w-24 px-2 py-1 border border-slate-300 rounded"
                   placeholder="Grade 10"
                 />
+                <label className="text-slate-600 ml-1">Default Section:</label>
+                <input
+                  type="text"
+                  value={defaultSection}
+                  onChange={(e) => setDefaultSection(e.target.value)}
+                  className="w-28 px-2 py-1 border border-slate-300 rounded"
+                  placeholder="e.g. Rizal"
+                />
               </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              {IMPORT_TARGET_FIELDS.map((field) => (
-                <div key={field.key}>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
-                    {field.label} {field.required && <span className="text-red-600">*</span>}
-                  </label>
-                  <select
-                    value={mapping[field.key]}
-                    onChange={(e) =>
-                      setMapping((prev) => ({ ...prev, [field.key]: e.target.value }))
-                    }
-                    className={`w-full px-2.5 py-2 text-xs bg-white border rounded-md focus:outline-none focus:ring-2 focus:ring-school-900/20 focus:border-school-900 ${
-                      field.required && !mapping[field.key]
-                        ? 'border-amber-400 bg-amber-50/40'
-                        : 'border-slate-300'
-                    }`}
-                  >
-                    <option value="">— Not mapped —</option>
-                    {headers.map((h) => (
-                      <option key={h} value={h}>
-                        {h}
+              {IMPORT_TARGET_FIELDS.map((field) => {
+                const isSatisfied =
+                  Boolean(mapping[field.key]) ||
+                  (field.key === 'sectionAttended' && Boolean(defaultSection.trim())) ||
+                  (field.key === 'lastSchoolYear' && Boolean(defaultSchoolYear.trim())) ||
+                  (field.key === 'gradeLevel' && Boolean(defaultGradeLevel.trim()));
+
+                return (
+                  <div key={field.key}>
+                    <label className="block text-xs font-medium text-slate-700 mb-1">
+                      {field.label} {field.required && <span className="text-red-600">*</span>}
+                    </label>
+                    <select
+                      value={mapping[field.key]}
+                      onChange={(e) =>
+                        setMapping((prev) => ({ ...prev, [field.key]: e.target.value }))
+                      }
+                      className={`w-full px-2.5 py-2 text-xs bg-white border rounded-md focus:outline-none focus:ring-2 focus:ring-school-900/20 focus:border-school-900 ${
+                        field.required && !isSatisfied
+                          ? 'border-amber-400 bg-amber-50/40'
+                          : 'border-slate-300'
+                      }`}
+                    >
+                      <option value="">
+                        {field.key === 'sectionAttended' && defaultSection.trim()
+                          ? `— Use Default (${defaultSection.trim()}) —`
+                          : '— Not mapped —'}
                       </option>
-                    ))}
-                  </select>
-                </div>
-              ))}
+                      {headers.map((h) => (
+                        <option key={h} value={h}>
+                          {h}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                );
+              })}
             </div>
           </div>
 
-          <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+          <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
             <div className="p-5 border-b border-slate-200 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
               <div>
                 <h3 className="font-display text-base font-semibold text-slate-900">
@@ -458,7 +900,7 @@ export function ImportView({ existingLrns, importLogs, preferences, onImportComp
                 </h3>
                 <p className="text-xs text-slate-600 mt-1 tabular-nums">
                   {stats.total.toLocaleString()} total rows · {stats.readyCount.toLocaleString()} ready to save · {stats.dupDbCount.toLocaleString()} already in database · {stats.invalidCount.toLocaleString()} need attention
-                  {stats.dupFileCount > 0 && ` · ${stats.dupFileCount} duplicate rows inside file`}
+                  {stats.dupFileCount > 0 && ` · ${stats.dupFileCount} duplicate rows inside upload`}
                 </p>
               </div>
 
@@ -560,7 +1002,7 @@ export function ImportView({ existingLrns, importLogs, preferences, onImportComp
                         {row.errors.length > 0 ? (
                           <span className="text-red-700 font-medium">{row.errors[0]}</span>
                         ) : row.isDuplicateInFile ? (
-                          <span className="text-amber-700 font-medium">Duplicate in file</span>
+                          <span className="text-amber-700 font-medium">Duplicate in upload</span>
                         ) : row.isDuplicateInDb ? (
                           <span className="text-amber-700 font-medium">
                             {duplicateMode === 'skip' ? 'Will skip' : 'Will update'}
@@ -584,7 +1026,7 @@ export function ImportView({ existingLrns, importLogs, preferences, onImportComp
       )}
 
       {/* Import History */}
-      <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+      <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
         <div className="px-5 py-4 border-b border-slate-200 flex items-center gap-2">
           <History className="w-4 h-4 text-slate-500" />
           <h3 className="font-display text-base font-semibold text-slate-900">
@@ -600,7 +1042,7 @@ export function ImportView({ existingLrns, importLogs, preferences, onImportComp
             <table className="w-full text-left border-collapse text-xs">
               <thead>
                 <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
-                  <th className="px-5 py-2.5">File Name</th>
+                  <th className="px-5 py-2.5">File / Folder</th>
                   <th className="px-3 py-2.5">Date</th>
                   <th className="px-3 py-2.5">Uploaded By</th>
                   <th className="px-3 py-2.5 text-right">Added</th>

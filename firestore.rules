@@ -93,6 +93,8 @@ service cloud.firestore {
         data.principalTitle is string && data.principalTitle.size() <= 100 &&
         data.registrarName is string && data.registrarName.size() <= 120 &&
         data.registrarTitle is string && data.registrarTitle.size() <= 100 &&
+        data.logoUrl is string && data.logoUrl.size() <= 150000 &&
+        data.logoUrl.matches('^(|data:image/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+)$') &&
         data.updatedBy is string && isValidId(data.updatedBy) &&
         data.updatedAt is timestamp;
     }
@@ -101,11 +103,11 @@ service cloud.firestore {
       return data.keys().hasAll([
         'schoolName', 'schoolId', 'region', 'division', 'district',
         'address', 'principalName', 'principalTitle', 'registrarName',
-        'registrarTitle', 'updatedBy', 'updatedAt'
+        'registrarTitle', 'logoUrl', 'updatedBy', 'updatedAt'
       ]) && data.keys().hasOnly([
         'schoolName', 'schoolId', 'region', 'division', 'district',
         'address', 'principalName', 'principalTitle', 'registrarName',
-        'registrarTitle', 'updatedBy', 'updatedAt'
+        'registrarTitle', 'logoUrl', 'updatedBy', 'updatedAt'
       ]);
     }
 
@@ -227,7 +229,7 @@ service cloud.firestore {
         incoming().diff(existing()).affectedKeys().hasOnly([
           'schoolName', 'schoolId', 'region', 'division', 'district',
           'address', 'principalName', 'principalTitle', 'registrarName',
-          'registrarTitle', 'updatedBy', 'updatedAt'
+          'registrarTitle', 'logoUrl', 'updatedBy', 'updatedAt'
         ]);
 
       allow delete: if false;

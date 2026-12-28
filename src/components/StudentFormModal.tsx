@@ -1,5 +1,5 @@
-import { FormEvent, useEffect, useState } from 'react';
-import { X, Printer, Save } from 'lucide-react';
+import { ChangeEvent, DragEvent, FormEvent, useEffect, useRef, useState } from 'react';
+import { AlertCircle, CheckCircle2, FileUp, Printer, Save, X } from 'lucide-react';
 import {
   FIELD_LIMITS,
   GRADE_LEVEL_OPTIONS,
@@ -9,6 +9,7 @@ import {
   StudentRecord,
 } from '../types';
 import { sanitizeLrn, validateStudentInput } from '../utils/studentHelpers';
+import { extractSingleLearnerFromFile } from '../utils/fileAutoFill';
 
 interface StudentFormModalProps {
   open: boolean;
@@ -50,11 +51,19 @@ export function StudentFormModal({
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [autoFilling, setAutoFilling] = useState(false);
+  const [autoFillNotice, setAutoFillNotice] = useState<{
+    tone: 'success' | 'error';
+    text: string;
+  } | null>(null);
+  const [dragActive, setDragActive] = useState(false);
+  const autoFillInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!open) return;
     setErrors({});
     setSubmitError(null);
+    setAutoFillNotice(null);
     if (editingRecord) {
       setForm({
         lrn: editingRecord.lrn,
@@ -77,6 +86,48 @@ export function StudentFormModal({
       });
     }
   }, [open, editingRecord, existingSchoolYears]);
+
+  const handleAutoFillFile = async (file: File) => {
+    setAutoFilling(true);
+    setAutoFillNotice(null);
+    try {
+      const result = await extractSingleLearnerFromFile(file);
+      setForm((prev) => ({
+        ...prev,
+        ...result.partial,
+      }));
+      setErrors({});
+      setAutoFillNotice({
+        tone: 'success',
+        text:
+          result.warning ||
+          `Auto-filled ${result.filledFields} field${result.filledFields === 1 ? '' : 's'} from "${result.sourceName}". Review details below before saving.`,
+      });
+    } catch (err) {
+      setAutoFillNotice({
+        tone: 'error',
+        text:
+          err instanceof Error
+            ? err.message
+            : 'Could not read student fields from the uploaded file.',
+      });
+    } finally {
+      setAutoFilling(false);
+    }
+  };
+
+  const handleAutoFillInputChange = (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (file) void handleAutoFillFile(file);
+  };
+
+  const handleAutoFillDrop = (e: DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    setDragActive(false);
+    const file = e.dataTransfer.files?.[0];
+    if (file) void handleAutoFillFile(file);
+  };
 
   if (!open) return null;
 
@@ -168,6 +219,65 @@ export function StudentFormModal({
         </div>
 
         <form onSubmit={handleSubmit} className="p-6 space-y-5 max-h-[80vh] overflow-y-auto archive-scroll">
+          {!editingRecord && (
+            <div
+              onDragOver={(e) => {
+                e.preventDefault();
+                setDragActive(true);
+              }}
+              onDragLeave={() => setDragActive(false)}
+              onDrop={handleAutoFillDrop}
+              className={`rounded-lg border border-dashed px-4 py-3 transition-colors ${
+                dragActive
+                  ? 'border-school-900 bg-school-50'
+                  : 'border-slate-300 bg-slate-50/80'
+              }`}
+            >
+              <input
+                ref={autoFillInputRef}
+                type="file"
+                accept=".pdf,.xlsx,.xls,.ods,.csv,.tsv,.txt"
+                onChange={handleAutoFillInputChange}
+                className="hidden"
+              />
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold text-slate-900">
+                    Auto-Fill from Student File
+                  </p>
+                  <p className="text-[11px] text-slate-500 mt-0.5">
+                    Drop or select a PDF (SF10 / Form 137 / SF1), Excel, or CSV file to read and fill fields automatically.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={autoFilling}
+                  onClick={() => autoFillInputRef.current?.click()}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-school-900 bg-white border border-school-300 rounded-md hover:bg-school-50 disabled:opacity-50 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  <FileUp className="w-3.5 h-3.5" />
+                  {autoFilling ? 'Reading File...' : 'Read File'}
+                </button>
+              </div>
+              {autoFillNotice && (
+                <div
+                  className={`mt-2.5 flex items-start gap-2 text-xs ${
+                    autoFillNotice.tone === 'error'
+                      ? 'text-red-700'
+                      : 'text-school-900'
+                  }`}
+                >
+                  {autoFillNotice.tone === 'error' ? (
+                    <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                  ) : (
+                    <CheckCircle2 className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                  )}
+                  <span>{autoFillNotice.text}</span>
+                </div>
+              )}
+            </div>
+          )}
+
           {submitError && (
             <div className="p-3 rounded-md bg-red-50 border border-red-200 text-sm text-red-800">
               {submitError}

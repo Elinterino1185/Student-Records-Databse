@@ -827,6 +827,7 @@ export function RecordsView({
         record={viewingRecord}
         schoolName={schoolConfig.schoolName}
         schoolId={schoolConfig.schoolId}
+        logoUrl={schoolConfig.logoUrl}
         onClose={() => setViewingRecord(null)}
         onEdit={onEdit}
         onPrint={onPrintSingle}

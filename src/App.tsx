@@ -55,6 +55,7 @@ import { ReportMode, ReportsView } from './components/ReportsView';
 import { SettingsView } from './components/SettingsView';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { OfflineIndicator } from './components/OfflineIndicator';
+import { getCachedSchoolLogo, setCachedSchoolLogo } from './utils/logoHelper';
 
 type AccessState = 'checking' | 'admin' | 'staff' | 'unauthorized';
 
@@ -96,7 +97,10 @@ function RegistrarWorkspace() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const [students, setStudents] = useState<StudentRecord[]>([]);
-  const [schoolConfig, setSchoolConfig] = useState<SchoolConfig>(DEFAULT_SCHOOL_CONFIG);
+  const [schoolConfig, setSchoolConfig] = useState<SchoolConfig>(() => ({
+    ...DEFAULT_SCHOOL_CONFIG,
+    logoUrl: getCachedSchoolLogo(),
+  }));
   const [preferences, setPreferences] = useState<AppPreferences>(loadStoredPreferences);
   const [importLogs, setImportLogs] = useState<ImportLog[]>([]);
   const [staffList, setStaffList] = useState<StaffMember[]>([]);
@@ -142,6 +146,7 @@ function RegistrarWorkspace() {
         ]);
         setStudents(studentRows);
         setSchoolConfig(config);
+        setCachedSchoolLogo(config.logoUrl || '');
         setImportLogs(logs);
 
         if (role === 'admin') {
@@ -350,6 +355,7 @@ function RegistrarWorkspace() {
     try {
       await saveSchoolConfig(config);
       setSchoolConfig(config);
+      setCachedSchoolLogo(config.logoUrl || '');
       showToast('School profile and report signatories saved.');
     } catch (err) {
       showToast(parseFirestoreErrorMessage(err), 'error');
@@ -404,7 +410,7 @@ function RegistrarWorkspace() {
   if (!authReady || (user && accessState === 'checking')) {
     return (
       <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center gap-4">
-        <SchoolSeal size="lg" />
+        <SchoolSeal size="lg" logoUrl={schoolConfig.logoUrl} />
         <p className="text-sm text-slate-600 font-medium">Loading Tinawagan NHS Records...</p>
       </div>
     );
@@ -450,7 +456,7 @@ function RegistrarWorkspace() {
       {/* Desktop Institutional Emerald Sidebar */}
       <aside className="no-print hidden lg:flex lg:flex-col w-64 shrink-0 bg-school-950 text-white sticky top-0 h-screen border-r border-school-900">
         <div className="p-5 border-b border-white/10 flex items-center gap-3">
-          <SchoolSeal size="md" className="ring-2 ring-gold-500/40" />
+          <SchoolSeal size="md" logoUrl={schoolConfig.logoUrl} className="ring-2 ring-gold-500/40" />
           <div className="min-w-0">
             <p className="font-display text-sm font-semibold text-white leading-tight truncate">
               Tinawagan NHS
@@ -521,7 +527,7 @@ function RegistrarWorkspace() {
           <div className="relative z-10 w-64 max-w-[80vw] bg-school-950 text-white h-full flex flex-col border-r border-school-900 shadow-xl">
             <div className="p-4 border-b border-white/10 flex items-center justify-between">
               <div className="flex items-center gap-2.5">
-                <SchoolSeal size="sm" className="ring-1 ring-gold-500/40" />
+                <SchoolSeal size="sm" logoUrl={schoolConfig.logoUrl} className="ring-1 ring-gold-500/40" />
                 <span className="font-display text-sm font-semibold text-white">Tinawagan NHS</span>
               </div>
               <button

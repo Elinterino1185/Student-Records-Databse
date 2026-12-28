@@ -1,10 +1,13 @@
-import { FormEvent, useEffect, useState } from 'react';
+import { ChangeEvent, FormEvent, useEffect, useRef, useState } from 'react';
 import {
+  AlertCircle,
   Check,
   Database,
   Download,
   FileSpreadsheet,
+  ImagePlus,
   MonitorDown,
+  RotateCcw,
   Save,
   SlidersHorizontal,
   Trash2,
@@ -23,6 +26,8 @@ import {
   StudentRecord,
 } from '../types';
 import { exportStudentsToCSV, exportStudentsToXLSX } from '../utils/studentHelpers';
+import { processSchoolLogoFile } from '../utils/logoHelper';
+import { SchoolSeal } from './SchoolSeal';
 
 interface SettingsViewProps {
   schoolConfig: SchoolConfig;
@@ -60,8 +65,11 @@ export function SettingsView({
   const [prefsForm, setPrefsForm] = useState<AppPreferences>(preferences);
   const [saving, setSaving] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
+  const [logoUploading, setLogoUploading] = useState(false);
+  const [logoError, setLogoError] = useState<string | null>(null);
   const [prefsSavedNotice, setPrefsSavedNotice] = useState(false);
   const [seeding, setSeeding] = useState(false);
+  const logoInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     setForm(schoolConfig);
@@ -70,6 +78,44 @@ export function SettingsView({
   useEffect(() => {
     setPrefsForm(preferences);
   }, [preferences]);
+
+  const handleLogoFileSelected = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !isAdmin) return;
+
+    setLogoError(null);
+    setLogoUploading(true);
+    try {
+      const dataUrl = await processSchoolLogoFile(file);
+      const updated = { ...form, logoUrl: dataUrl };
+      setForm(updated);
+      await onSaveConfig(updated);
+      setSavedNotice(true);
+      setTimeout(() => setSavedNotice(false), 3000);
+    } catch (err) {
+      setLogoError(err instanceof Error ? err.message : 'Unable to upload school logo.');
+    } finally {
+      setLogoUploading(false);
+    }
+  };
+
+  const handleResetLogo = async () => {
+    if (!isAdmin || !form.logoUrl) return;
+    setLogoError(null);
+    setLogoUploading(true);
+    try {
+      const updated = { ...form, logoUrl: '' };
+      setForm(updated);
+      await onSaveConfig(updated);
+      setSavedNotice(true);
+      setTimeout(() => setSavedNotice(false), 3000);
+    } catch (err) {
+      setLogoError(err instanceof Error ? err.message : 'Unable to reset school logo.');
+    } finally {
+      setLogoUploading(false);
+    }
+  };
 
   const handleSubmitSchool = async (e: FormEvent) => {
     e.preventDefault();
@@ -201,6 +247,68 @@ export function SettingsView({
           </div>
 
           <form onSubmit={handleSubmitSchool} className="space-y-4">
+            {/* Official School Logo / Seal Uploader */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 mb-2 border-b border-slate-100">
+              <div className="flex items-center gap-4">
+                <SchoolSeal
+                  size="xl"
+                  logoUrl={form.logoUrl}
+                  className="ring-1 ring-slate-200 shadow-xs"
+                />
+                <div>
+                  <p className="text-sm font-semibold text-slate-900">
+                    Official School Seal / Logo
+                  </p>
+                  <p className="text-xs text-slate-500 mt-0.5 max-w-md">
+                    Displayed in the navigation sidebar, learner folio header, and printed official report letterheads. Supports PNG, JPG, WebP, or SVG.
+                  </p>
+                  {logoError && (
+                    <p className="inline-flex items-center gap-1.5 text-xs text-red-700 mt-1.5">
+                      <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                      {logoError}
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              {isAdmin && (
+                <div className="flex items-center gap-2 shrink-0">
+                  <input
+                    ref={logoInputRef}
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp,image/svg+xml,.png,.jpg,.jpeg,.webp,.svg"
+                    onChange={handleLogoFileSelected}
+                    className="hidden"
+                  />
+                  <button
+                    type="button"
+                    disabled={logoUploading}
+                    onClick={() => logoInputRef.current?.click()}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-school-900 bg-school-50 border border-school-200 rounded-md hover:bg-school-100 disabled:opacity-50 transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    <ImagePlus className="w-3.5 h-3.5" />
+                    {logoUploading
+                      ? 'Saving Logo...'
+                      : form.logoUrl
+                      ? 'Change Logo'
+                      : 'Upload Logo'}
+                  </button>
+                  {form.logoUrl && (
+                    <button
+                      type="button"
+                      disabled={logoUploading}
+                      onClick={handleResetLogo}
+                      className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-600 bg-white border border-slate-300 rounded-md hover:bg-slate-50 disabled:opacity-50 transition-colors cursor-pointer whitespace-nowrap"
+                      title="Restore default Tinawagan NHS seal"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      Reset
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div className="sm:col-span-2">
                 <label className="block text-xs font-medium text-slate-700 mb-1">

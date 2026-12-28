@@ -8,6 +8,7 @@ interface StudentDetailDrawerProps {
   record: StudentRecord | null;
   schoolName: string;
   schoolId: string;
+  logoUrl?: string;
   onClose: () => void;
   onEdit: (record: StudentRecord) => void;
   onPrint: (record: StudentRecord) => void;
@@ -37,6 +38,7 @@ export function StudentDetailDrawer({
   record,
   schoolName,
   schoolId,
+  logoUrl,
   onClose,
   onEdit,
   onPrint,
@@ -70,7 +72,7 @@ export function StudentDetailDrawer({
         <div className="bg-school-950 text-white px-6 py-5 shrink-0">
           <div className="flex items-start justify-between gap-3 mb-5">
             <div className="flex items-center gap-2.5">
-              <SchoolSeal size="sm" className="ring-1 ring-white/25" />
+              <SchoolSeal size="sm" logoUrl={logoUrl} className="ring-1 ring-white/25" />
               <div className="min-w-0">
                 <p className="text-[11px] text-gold-300 font-medium tracking-wide uppercase">
                   Permanent Student Folio

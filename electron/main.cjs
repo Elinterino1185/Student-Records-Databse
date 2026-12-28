@@ -3,6 +3,8 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 
+const PREFERRED_PORT = 47821;
+
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'application/javascript; charset=utf-8',
@@ -22,43 +24,61 @@ const MIME_TYPES = {
 let server = null;
 let mainWindow = null;
 
-function startStaticServer(distDir) {
-  return new Promise((resolve, reject) => {
-    const srv = http.createServer((req, res) => {
-      const urlPath = decodeURIComponent((req.url || '/').split('?')[0]);
-      const safePath = path.normalize(urlPath).replace(/^(\.\.[/\\])+/, '');
-      let filePath = path.join(distDir, safePath === '/' ? 'index.html' : safePath);
+function createHttpHandler(distDir) {
+  return (req, res) => {
+    const urlPath = decodeURIComponent((req.url || '/').split('?')[0]);
+    const safePath = path.normalize(urlPath).replace(/^(\.\.[/\\])+/, '');
+    let filePath = path.join(distDir, safePath === '/' ? 'index.html' : safePath);
 
-      if (!filePath.startsWith(distDir)) {
-        res.writeHead(403);
-        res.end('Forbidden');
-        return;
+    if (!filePath.startsWith(distDir)) {
+      res.writeHead(403);
+      res.end('Forbidden');
+      return;
+    }
+
+    fs.stat(filePath, (err, stats) => {
+      if (err || !stats.isFile()) {
+        filePath = path.join(distDir, 'index.html');
       }
-
-      fs.stat(filePath, (err, stats) => {
-        if (err || !stats.isFile()) {
-          filePath = path.join(distDir, 'index.html');
+      const ext = path.extname(filePath).toLowerCase();
+      const contentType = MIME_TYPES[ext] || 'application/octet-stream';
+      fs.readFile(filePath, (readErr, data) => {
+        if (readErr) {
+          res.writeHead(404);
+          res.end('Not found');
+          return;
         }
-        const ext = path.extname(filePath).toLowerCase();
-        const contentType = MIME_TYPES[ext] || 'application/octet-stream';
-        fs.readFile(filePath, (readErr, data) => {
-          if (readErr) {
-            res.writeHead(404);
-            res.end('Not found');
-            return;
-          }
-          res.writeHead(200, { 'Content-Type': contentType });
-          res.end(data);
-        });
+        res.writeHead(200, { 'Content-Type': contentType });
+        res.end(data);
       });
     });
+  };
+}
 
-    srv.on('error', reject);
-    srv.listen(0, '127.0.0.1', () => {
+function listenOnPort(srv, port) {
+  return new Promise((resolve, reject) => {
+    const onError = (err) => {
+      srv.removeListener('error', onError);
+      reject(err);
+    };
+    srv.once('error', onError);
+    srv.listen(port, '127.0.0.1', () => {
+      srv.removeListener('error', onError);
       const addr = srv.address();
-      resolve({ server: srv, port: addr.port });
+      resolve(addr.port);
     });
   });
+}
+
+async function startStaticServer(distDir) {
+  const srv = http.createServer(createHttpHandler(distDir));
+  try {
+    const port = await listenOnPort(srv, PREFERRED_PORT);
+    return { server: srv, port };
+  } catch {
+    const port = await listenOnPort(srv, 0);
+    return { server: srv, port };
+  }
 }
 
 async function createWindow() {
@@ -81,9 +101,8 @@ async function createWindow() {
   });
 
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    // Allow Firebase Google Sign-In popup windows
     if (
-      url.startsWith('https://accounts.google.com') ||
+      url === 'about:blank' ||
       url.startsWith('https://') ||
       url.startsWith(`http://localhost:${started.port}`)
     ) {

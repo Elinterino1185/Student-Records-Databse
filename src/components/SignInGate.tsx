@@ -108,7 +108,27 @@ export function SignInGate({
               {authError && (
                 <div className="mb-5 p-3.5 rounded-md border border-red-200 bg-red-50 flex items-start gap-2.5 text-sm text-red-800">
                   <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                  <span>{authError}</span>
+                  <div className="space-y-1.5">
+                    <p>{authError}</p>
+                    {authError.includes('unauthorized-domain') && (
+                      <p className="text-xs text-red-700 leading-relaxed">
+                        To authorize this desktop app, open{' '}
+                        <a
+                          href="https://console.firebase.google.com/project/manifest-classifier-43zd3/authentication/settings"
+                          target="_blank"
+                          rel="noreferrer"
+                          className="underline font-semibold"
+                        >
+                          Firebase Authentication Settings
+                        </a>
+                        , go to <strong>Authorized domains</strong>, and add{' '}
+                        <code className="font-mono bg-red-100 px-1 rounded">
+                          {typeof window !== 'undefined' ? window.location.hostname : 'localhost'}
+                        </code>
+                        .
+                      </p>
+                    )}
+                  </div>
                 </div>
               )}
 
